@@ -131,7 +131,7 @@ async function loadContent(slug) {
 
 function setHead() {
   const c = club.value
-  document.title = c ? pageTitle(c.name, c.name_en) : pageTitle('מועדון')
+  document.title = c ? pageTitle(`מועדון ${c.name}`, c.name_en) : pageTitle('מועדון')
   // ponytail: mirrors seo.py _page_tags (clubs branch); change both
   const names = clubTeams.value.map((t) => t.name).join(', ')
   setMeta('description', c && (names ? `הקבוצות של ${c.name}: ${names}.` : `מועדון ${c.name}.`))

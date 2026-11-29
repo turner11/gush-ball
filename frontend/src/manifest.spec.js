@@ -37,6 +37,10 @@ describe('index.html share tags', () => {
     expect(html).toContain('httpInclude (print "/api/og?path=" (urlquery .OriginalReq.URL.Path))')
   })
 
+  it('server-renders a crawlable body fragment inside #app', () => {
+    expect(html).toContain('<div id="app">{{httpInclude (print "/api/og?body=1&path=" (urlquery .OriginalReq.URL.Path))}}</div>')
+  })
+
   it('keeps the default tags as the {{else}} fallback, exactly once', () => {
     const fallback = html.slice(html.indexOf('{{else}}'), html.indexOf('{{end}}'))
     for (const tag of ['<title>', 'name="description"', 'og:title', 'og:description', 'og:image']) {

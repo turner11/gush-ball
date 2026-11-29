@@ -1,11 +1,11 @@
 import xml.etree.ElementTree as ET
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Club, Game, GameStatus, Opponent, Player, PlayerImage, Team
+from app.models import Club, Game, GameStatus, League, Opponent, Player, PlayerImage, Team
 from app.routers.seo import _title, _url_slug
 
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -56,17 +56,21 @@ def test_sitemap_lists_clubs_with_teams_by_slug(client, db_session: Session) -> 
     assert "https://example.org/clubs/empty" not in locs
 
 
-def test_sitemap_lists_live_players_only(client, db_session: Session) -> None:
+def test_sitemap_lists_live_players_with_photo_only(client, db_session: Session) -> None:
     team = Team(name="א", slug="a")
     db_session.add(team)
     db_session.commit()
     live = Player(team_id=team.id, name="חי", jersey_number=1)
+    bare = Player(team_id=team.id, name="בלי תמונה", jersey_number=3)
     gone = Player(team_id=team.id, name="נמחק", jersey_number=2, deleted_at=datetime(2026, 1, 1, tzinfo=UTC))
-    db_session.add_all([live, gone])
+    db_session.add_all([live, bare, gone])
+    db_session.commit()
+    db_session.add_all([PlayerImage(player_id=live.id, url="https://cdn.example/1.jpg"), PlayerImage(player_id=gone.id, url="https://cdn.example/2.jpg")])
     db_session.commit()
 
     locs = _locs(client)
     assert f"https://example.org/players/{live.id}" in locs
+    assert f"https://example.org/players/{bare.id}" not in locs
     assert f"https://example.org/players/{gone.id}" not in locs
 
 
@@ -84,8 +88,8 @@ def test_url_slug_matches_frontend_cases(name_en: str | None, slug: str) -> None
     assert _url_slug(Team(id=3, name="x", slug="x", name_en=name_en)) == slug
 
 
-def _og(client, path: str) -> str:
-    response = client.get("/og", params={"path": path})
+def _og(client, path: str, body: bool = False) -> str:
+    response = client.get("/og", params={"path": path, **({"body": 1} if body else {})})
     assert response.status_code == 200
     return response.text
 
@@ -168,7 +172,7 @@ def test_og_club_page_title_lists_teams(client, db_session: Session) -> None:
     db_session.commit()
 
     body = _og(client, "/clubs/elizur_club")
-    assert 'og:title" content="אליצור · Elizur Club · כדורסל"' in body
+    assert 'og:title" content="מועדון אליצור · Elizur Club · כדורסל"' in body
     assert "בוגרים" in body and "נוער" in body
     assert 'og:image" content="https://cdn.example/b.png"' in body
 
@@ -177,6 +181,7 @@ def test_og_club_page_title_lists_teams(client, db_session: Session) -> None:
 def test_og_unknown_paths_are_empty(client, db_session: Session, path: str) -> None:
     _team(db_session)
     assert _og(client, path) == ""
+    assert _og(client, path, body=True) == ""
 
 
 def test_og_escapes_html_and_template_braces(client, db_session: Session) -> None:
@@ -184,7 +189,8 @@ def test_og_escapes_html_and_template_braces(client, db_session: Session) -> Non
     body = _og(client, "/elizur")
     for bad in ("{{", "}}", "<b>", '"x"'):
         assert bad not in body
-    for tag in ("<title>", 'name="description"', 'og:title"', 'og:description"', 'og:image"'):
+        assert bad not in _og(client, "/elizur", body=True)
+    for tag in ("<title>", 'rel="canonical"', 'name="description"', 'og:title"', 'og:description"', 'og:image"'):
         assert body.count(tag) == 1
 
 
@@ -206,3 +212,70 @@ def test_sitemap_lists_accessibility_statement(client) -> None:
 
 def test_sitemap_lists_about_page(client) -> None:
     assert "https://example.org/about" in _locs(client)
+
+
+def test_og_body_team_home_has_h1_facts_links_and_games(client, db_session: Session) -> None:
+    db_session.add_all([Club(name="אליצור"), League(ibasketball_id=1, name="ליגת על", url="https://ib.example/l1", season=2026), Opponent(name="מכבי")])
+    team = _team(db_session, club="אליצור", ibasketball_league_url="https://ib.example/l1", home_court_address="רחוב הכדור 1")
+    db_session.commit()
+    opponent = db_session.query(Opponent).one()
+    now = datetime.now(UTC).replace(tzinfo=None)
+    final = Game(team_id=team.id, opponent_id=opponent.id, scheduled_at=now - timedelta(days=3), status=GameStatus.FINAL, team_score=80, opponent_score=70)
+    nxt = Game(team_id=team.id, opponent_id=opponent.id, scheduled_at=now + timedelta(days=3), status=GameStatus.SCHEDULED)
+    db_session.add_all([final, nxt])
+    db_session.commit()
+
+    body = _og(client, "/elizur", body=True)
+    assert "<h1" in body and "אליזור" in body
+    assert "אליצור" in body and "ליגת על" in body and "רחוב הכדור 1" in body
+    for page in ("schedule", "standings", "roster", "media", "posts"):
+        assert f'href="/elizur/{page}"' in body
+    assert 'href="/clubs/' in body
+    assert f'href="/elizur/games/{final.id}"' in body and "80 – 70" in body
+    assert f'href="/elizur/games/{nxt.id}"' in body
+
+
+def test_og_body_club_links_every_team(client, db_session: Session) -> None:
+    db_session.add(Club(name="אליצור", name_en="Elizur Club"))
+    db_session.add_all([Team(name="בוגרים", slug="a", name_en="Seniors", club="אליצור"), Team(name="נוער", slug="b", name_en="Youth", club="אליצור")])
+    db_session.commit()
+
+    body = _og(client, "/clubs/elizur_club", body=True)
+    assert "<h1" in body and "אליצור" in body
+    assert 'href="/seniors"' in body and 'href="/youth"' in body
+
+
+def test_og_body_skips_review_games_and_other_paths(client, db_session: Session) -> None:
+    team = _team(db_session)
+    opponent = Opponent(name="מכבי")
+    db_session.add(opponent)
+    db_session.commit()
+    game = Game(team_id=team.id, opponent_id=opponent.id, scheduled_at=datetime(2026, 1, 1), status=GameStatus.FINAL, team_score=1, opponent_score=0, needs_review=True)
+    player = Player(team_id=team.id, name="דנה", jersey_number=1)
+    db_session.add_all([game, player])
+    db_session.commit()
+
+    assert f"/games/{game.id}" not in _og(client, "/elizur", body=True)
+    for path in ("/elizur/roster", f"/players/{player.id}", "/nope"):
+        assert _og(client, path, body=True) == ""
+
+
+def test_og_club_title_differs_from_same_name_team(client, db_session: Session) -> None:
+    db_session.add(Club(name="אליצור", name_en="Elizur"))
+    db_session.add(Team(name="אליצור", slug="a", name_en="Elizur", club="אליצור"))
+    db_session.commit()
+
+    assert "<title>אליצור · Elizur · כדורסל</title>" in _og(client, "/elizur")
+    assert "<title>מועדון אליצור · Elizur · כדורסל</title>" in _og(client, "/clubs/elizur")
+
+
+def test_og_emits_canonical(client, db_session: Session) -> None:
+    _team(db_session)
+    assert '<link rel="canonical" href="https://example.org/elizur/roster" />' in _og(client, "/elizur/roster")
+
+
+def test_og_canonical_is_always_the_lower_case_slug_url(client, db_session: Session) -> None:
+    team = _team(db_session)
+    canonical = '<link rel="canonical" href="https://example.org/elizur/roster" />'
+    assert canonical in _og(client, f"/{team.id}/roster")
+    assert canonical in _og(client, "/ELIZUR/roster")
