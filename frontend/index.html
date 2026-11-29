@@ -21,7 +21,7 @@
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">{{httpInclude (print "/api/og?body=1&path=" (urlquery .OriginalReq.URL.Path))}}</div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -9,7 +9,8 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.deps import DbSession
-from app.models import Club, Game, GameStatus, Opponent, Player, PlayerImage, Team
+from app.models import Club, Game, GameStatus, League, Opponent, Player, PlayerImage, Team
+from app.models.game import _israel_now
 
 router = APIRouter(tags=["seo"])
 
@@ -32,7 +33,7 @@ def sitemap(db: DbSession) -> Response:
         paths += [slug, *(f"{slug}/{page}" for page in TEAM_PAGES)]
     clubs_with_teams = select(Club).where(Club.name.in_(select(Team.club))).order_by(Club.id)
     paths += [f"clubs/{_url_slug(club)}" for club in db.scalars(clubs_with_teams)]
-    paths += [f"players/{pid}" for pid in db.scalars(select(Player.id).where(Player.deleted_at.is_(None)).order_by(Player.id))]
+    paths += [f"players/{pid}" for pid in db.scalars(select(Player.id).where(Player.deleted_at.is_(None), Player.id.in_(select(PlayerImage.player_id))).order_by(Player.id))]
     urls = "".join(f"<url><loc>{escape(f'{base}/{path}')}</loc></url>" for path in paths)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
     return Response(xml, media_type="application/xml")
@@ -49,6 +50,7 @@ _PAGE_META = {
 }
 _GAME_DESCRIPTION = "משחק של {team}: תאריך, מקום ותוצאה."
 _TITLE_MAX = 60
+_RESERVED = ("admin", "join", "teams", "players", "clubs")
 
 
 def _title(base: str, name_en: str | None) -> str:
@@ -84,8 +86,8 @@ def _page_tags(db: DbSession, path: str) -> tuple[str, str, str | None] | None:
             return None
         teams = list(db.scalars(select(Team).where(Team.club == club.name).order_by(Team.id)))
         description = f"הקבוצות של {club.name}: {', '.join(t.name for t in teams)}." if teams else f"מועדון {club.name}."
-        return _title(club.name, club.name_en), description, next((t.logo_url for t in teams if t.logo_url), None)
-    team = _team_for_slug(db, parts[0]) if parts and parts[0] not in ("admin", "join", "teams", "players", "clubs") else None
+        return _title(f"מועדון {club.name}", club.name_en), description, next((t.logo_url for t in teams if t.logo_url), None)
+    team = _team_for_slug(db, parts[0]) if parts and parts[0] not in _RESERVED else None
     if team is None:
         return None
     if len(parts) == 1:
@@ -110,8 +112,11 @@ def _attr(value: str) -> str:
 
 
 @router.get("/og", response_class=HTMLResponse)
-def og_tags(db: DbSession, path: str = "") -> str:
-    """Per-page title/description/og tags, spliced into index.html by Caddy; empty = keep the defaults."""
+def og_tags(db: DbSession, path: str = "", body: bool = False) -> str:
+    """Per-page title/description/og/canonical tags, spliced into index.html by Caddy; empty = keep the defaults.
+    With body=1: a crawlable HTML fragment (team home, club page) that Caddy puts inside #app until Vue mounts."""
+    if body:
+        return _page_body(db, path)
     tags = _page_tags(db, path)
     if tags is None:
         return ""
@@ -126,5 +131,105 @@ def og_tags(db: DbSession, path: str = "") -> str:
             f'<meta property="og:title" content="{title}" />',
             f'<meta property="og:description" content="{description}" />',
             f'<meta property="og:image" content="{image_url}" />',
+            f'<link rel="canonical" href="{_attr(base + "/" + path.lstrip("/"))}" />',
         ]
     )
+
+
+def _date(game: Game) -> str:
+    return f"{game.scheduled_at:%d.%m.%Y}"
+
+
+def _link(href: str, label: str) -> str:
+    return f'<li><a class="section-link" href="{_attr(href)}">{_attr(label)}</a></li>'
+
+
+def _links(items: list[str]) -> str:
+    return f'<ul class="flex flex-wrap gap-x-6 gap-2 mt-2">{"".join(items)}</ul>'
+
+
+def _header(title: str, name_en: str | None, eyebrow: str | None) -> str:
+    return (
+        '<header class="page-header">'
+        + (f'<p class="eyebrow">{_attr(eyebrow)}</p>' if eyebrow else "")
+        + f'<h1 class="page-title">{_attr(title)}</h1>'
+        + (f'<p class="text-muted">{_attr(name_en)}</p>' if name_en else "")
+        + "</header>"
+    )
+
+
+def _main(content: str) -> str:
+    return f'<main class="mx-auto w-full max-w-6xl px-4 pt-6 pb-10 sm:px-6 sm:pt-10 space-y-6">{content}</main>'
+
+
+def _page_body(db: DbSession, path: str) -> str:
+    parts = [p for p in path.split("/") if p]
+    if len(parts) == 2 and parts[0] == "clubs":
+        club = _club_for_slug(db, parts[1])
+        return _club_body(db, club) if club else ""
+    if len(parts) == 1 and parts[0] not in _RESERVED:
+        team = _team_for_slug(db, parts[0])
+        return _team_body(db, team) if team else ""
+    return ""
+
+
+def _team_games(db: DbSession, team: Team, slug: str) -> str:
+    base = select(Game).where(Game.team_id == team.id, Game.is_public)
+    last = db.scalar(
+        base.where(
+            Game.status == GameStatus.FINAL,
+            Game.team_score.is_not(None),
+            Game.opponent_score.is_not(None),
+        ).order_by(Game.scheduled_at.desc())
+    )
+    nxt = db.scalar(
+        base.where(
+            Game.status == GameStatus.SCHEDULED, Game.scheduled_at >= _israel_now()
+        ).order_by(Game.scheduled_at)
+    )
+    lines = []
+    if last:
+        opponent = db.get(Opponent, last.opponent_id).name
+        text = f"תוצאה אחרונה: {team.name} {last.team_score} – {last.opponent_score} {opponent} · {_date(last)}"
+        lines.append(
+            f'<p class="tabular-nums"><a href="/{slug}/games/{last.id}">{_attr(text)}</a></p>'
+        )
+    if nxt:
+        text = f"המשחק הבא: נגד {db.get(Opponent, nxt.opponent_id).name} · {_date(nxt)}"
+        lines.append(f'<p><a href="/{slug}/games/{nxt.id}">{_attr(text)}</a></p>')
+    return f'<div class="card space-y-3">{"".join(lines)}</div>' if lines else ""
+
+
+def _team_body(db: DbSession, team: Team) -> str:
+    slug = _url_slug(team)
+    club = db.scalar(select(Club).where(Club.name == team.club)) if team.club else None
+    league = (
+        db.scalar(select(League.name).where(League.url == team.ibasketball_league_url))
+        if team.ibasketball_league_url
+        else None
+    )
+    facts = [
+        f"מועדון {team.club}" if team.club else None,
+        league,
+        f"מגרש בית: {team.home_court_address}" if team.home_court_address else None,
+    ]
+    facts_html = (
+        f'<p class="text-muted">{_attr(" · ".join(f for f in facts if f))}</p>'
+        if any(facts)
+        else ""
+    )
+    links = [_link(f"/{slug}/{page}", _PAGE_META[page][0]) for page in TEAM_PAGES]
+    if club:
+        links.append(_link(f"/clubs/{_url_slug(club)}", f"מועדון {club.name}"))
+    return _main(
+        _header(team.name, team.name_en, team.club)
+        + facts_html
+        + _team_games(db, team, slug)
+        + _links(links)
+    )
+
+
+def _club_body(db: DbSession, club: Club) -> str:
+    teams = db.scalars(select(Team).where(Team.club == club.name).order_by(Team.id))
+    links = [_link(f"/{_url_slug(t)}", t.name) for t in teams]
+    return _main(_header(club.name, club.name_en, "מועדון") + (_links(links) if links else ""))
