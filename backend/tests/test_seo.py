@@ -272,3 +272,10 @@ def test_og_club_title_differs_from_same_name_team(client, db_session: Session) 
 def test_og_emits_canonical(client, db_session: Session) -> None:
     _team(db_session)
     assert '<link rel="canonical" href="https://example.org/elizur/roster" />' in _og(client, "/elizur/roster")
+
+
+def test_og_canonical_is_always_the_lower_case_slug_url(client, db_session: Session) -> None:
+    team = _team(db_session)
+    canonical = '<link rel="canonical" href="https://example.org/elizur/roster" />'
+    assert canonical in _og(client, f"/{team.id}/roster")
+    assert canonical in _og(client, "/ELIZUR/roster")

@@ -71,30 +71,31 @@ def _club_for_slug(db: DbSession, slug: str) -> Club | None:
     return next((c for c in db.scalars(select(Club).order_by(Club.id)) if _url_slug(c) == slug), None)
 
 
-def _page_tags(db: DbSession, path: str) -> tuple[str, str, str | None] | None:
-    """(title, description, image url) for a public page, or None when the path is not covered."""
+def _page_tags(db: DbSession, path: str) -> tuple[str, str, str | None, str] | None:
+    """(title, description, image url, canonical path) for a public page, or None when the path is not covered."""
     parts = [p for p in path.split("/") if p]
     if len(parts) == 2 and parts[0] == "players":
         player = db.get(Player, int(parts[1])) if parts[1].isdigit() else None
         if player is None or player.deleted_at is not None:
             return None
         photo = db.scalar(select(PlayerImage.url).where(PlayerImage.player_id == player.id).order_by(PlayerImage.id))
-        return _title(f"{player.name} · {player.team.name}", player.name_en), f"פרופיל {'מאמן' if player.is_coach else 'שחקן'} של {player.team.name}.", photo or player.team.logo_url
+        return _title(f"{player.name} · {player.team.name}", player.name_en), f"פרופיל {'מאמן' if player.is_coach else 'שחקן'} של {player.team.name}.", photo or player.team.logo_url, f"/players/{player.id}"
     if len(parts) == 2 and parts[0] == "clubs":
         club = _club_for_slug(db, parts[1])
         if club is None:
             return None
         teams = list(db.scalars(select(Team).where(Team.club == club.name).order_by(Team.id)))
         description = f"הקבוצות של {club.name}: {', '.join(t.name for t in teams)}." if teams else f"מועדון {club.name}."
-        return _title(f"מועדון {club.name}", club.name_en), description, next((t.logo_url for t in teams if t.logo_url), None)
+        return _title(f"מועדון {club.name}", club.name_en), description, next((t.logo_url for t in teams if t.logo_url), None), f"/clubs/{_url_slug(club)}"
     team = _team_for_slug(db, parts[0]) if parts and parts[0] not in _RESERVED else None
     if team is None:
         return None
+    canonical = "/" + "/".join([_url_slug(team), *parts[1:]])
     if len(parts) == 1:
-        return _title(team.name, team.name_en), _HOME_DESCRIPTION.format(team=team.name), team.logo_url
+        return _title(team.name, team.name_en), _HOME_DESCRIPTION.format(team=team.name), team.logo_url, canonical
     if len(parts) == 2 and parts[1] in _PAGE_META:
         title, description = _PAGE_META[parts[1]]
-        return _title(f"{title} · {team.name}", team.name_en), description.format(team=team.name), team.logo_url
+        return _title(f"{title} · {team.name}", team.name_en), description.format(team=team.name), team.logo_url, canonical
     if len(parts) == 3 and parts[1] == "games" and parts[2].isdigit():
         game = db.get(Game, int(parts[2]))
         if game is None or game.team_id != team.id or not game.is_public:
@@ -102,7 +103,7 @@ def _page_tags(db: DbSession, path: str) -> tuple[str, str, str | None] | None:
         opponent = db.get(Opponent, game.opponent_id)
         scored = game.status == GameStatus.FINAL and game.team_score is not None and game.opponent_score is not None
         description = f"{team.name} {game.team_score} – {game.opponent_score} {opponent.name}" if scored else _GAME_DESCRIPTION.format(team=team.name)
-        return _title(f"{team.name} נגד {opponent.name}", team.name_en), description, team.logo_url
+        return _title(f"{team.name} נגד {opponent.name}", team.name_en), description, team.logo_url, canonical
     return None
 
 
@@ -120,7 +121,7 @@ def og_tags(db: DbSession, path: str = "", body: bool = False) -> str:
     tags = _page_tags(db, path)
     if tags is None:
         return ""
-    title, description, image = tags
+    title, description, image, canonical = tags
     base = settings.public_url.rstrip("/")
     image_url = urljoin(base + "/", image) if image else f"{base}/logo.jpg"
     title, description, image_url = _attr(title), _attr(description), _attr(image_url)
@@ -131,7 +132,7 @@ def og_tags(db: DbSession, path: str = "", body: bool = False) -> str:
             f'<meta property="og:title" content="{title}" />',
             f'<meta property="og:description" content="{description}" />',
             f'<meta property="og:image" content="{image_url}" />',
-            f'<link rel="canonical" href="{_attr(base + "/" + path.lstrip("/"))}" />',
+            f'<link rel="canonical" href="{_attr(base + canonical)}" />',
         ]
     )
 
@@ -150,11 +151,11 @@ def _links(items: list[str]) -> str:
 
 def _header(title: str, name_en: str | None, eyebrow: str | None) -> str:
     return (
-        '<header class="page-header">'
+        '<header class="page-header"><div>'
         + (f'<p class="eyebrow">{_attr(eyebrow)}</p>' if eyebrow else "")
         + f'<h1 class="page-title">{_attr(title)}</h1>'
-        + (f'<p class="text-muted">{_attr(name_en)}</p>' if name_en else "")
-        + "</header>"
+        + (f'<p class="mt-1 text-lg font-semibold text-muted"><bdi lang="en">{_attr(name_en)}</bdi></p>' if name_en else "")
+        + "</div></header>"
     )
 
 
