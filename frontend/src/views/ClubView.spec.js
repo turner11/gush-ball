@@ -172,7 +172,7 @@ describe('ClubView', () => {
   it('sets the title and SportsOrganization JSON-LD', async () => {
     mockFetch(GAMES)
     await mountIt()
-    expect(document.title).toBe('מכבי · Maccabi · כדורסל')
+    expect(document.title).toBe('מועדון מכבי · Maccabi · כדורסל')
     const ld = JSON.parse(document.head.querySelector('script[data-page]').textContent)
     expect(ld['@type']).toBe('SportsOrganization')
     expect(ld.sameAs).toEqual(['https://ibasketball.co.il/club/5/'])
