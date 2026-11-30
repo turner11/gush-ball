@@ -48,7 +48,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <template v-if="current.post.image_url">
       <Transition name="flash">
         <div :key="current.post.id" class="absolute inset-0 -z-10">
-          <img v-if="portrait[current.post.image_url]" :src="current.post.image_url" alt="" aria-hidden="true" class="absolute inset-0 hidden size-full scale-110 object-cover opacity-60 blur-2xl sm:block" />
+          <img v-if="portrait[current.post.image_url]" :src="current.post.image_url" alt="" aria-hidden="true" class="absolute inset-0 hidden size-full scale-110 object-cover saturate-150 blur-2xl sm:block" />
           <img
             :src="current.post.image_url"
             alt=""
