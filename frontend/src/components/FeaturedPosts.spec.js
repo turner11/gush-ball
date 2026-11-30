@@ -59,6 +59,8 @@ describe('FeaturedPosts', () => {
     const bg = w.find('img[aria-hidden="true"]')
     expect(bg.attributes('src')).toBe('https://cdn/p.jpg')
     expect(bg.classes()).toEqual(expect.arrayContaining(['blur-2xl', 'hidden', 'sm:block']))
+    expect(bg.classes()).not.toContain('opacity-60')
+    expect(bg.classes()).toContain('saturate-150')
   })
 
   it('keeps a landscape image as a full-bleed cover with no backdrop (#641)', async () => {
