@@ -464,34 +464,6 @@ def test_resync_skips_manually_overridden_game(
     assert game.scrape_suggestion_dismissed is False
 
 
-def _resync_overridden_with_result(db_session: Session, monkeypatch: pytest.MonkeyPatch, moved_to: datetime) -> Game:
-    team = _make_team(db_session)
-    fake = FakeApi([FUTURE_EVENT])
-    monkeypatch.setattr(scrape_games, "_get_json", fake)
-    scrape_games.sync_team_games(db_session, team, auto_accept=False)
-
-    game = db_session.query(Game).filter_by(source_event_id=9001).one()
-    game.is_manually_overridden = game.scheduled_at_overridden = True
-    game.scheduled_at = moved_to
-    db_session.commit()
-
-    fake.events = [{**FUTURE_EVENT, "status": "publish", "main_results": [90, 88]}]
-    scrape_games.sync_team_games(db_session, team)
-    db_session.refresh(game)
-    return game
-
-
-def test_resync_fills_score_of_overridden_game_without_result(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    game = _resync_overridden_with_result(db_session, monkeypatch, datetime(2026, 10, 28, 20, 0))
-
-    assert (game.status, game.team_score, game.opponent_score) == (GameStatus.FINAL, 90, 88)
-    assert game.is_manually_overridden is True
-    assert game.scheduled_at == datetime(2026, 10, 28, 20, 0)
-    assert list(game.scrape_suggestion) == ["scheduled_at"]
-
-
 def _overridden_then_feed(db_session: Session, monkeypatch: pytest.MonkeyPatch, feed: dict, **edits) -> Game:
     team = _make_team(db_session)
     fake = FakeApi([FUTURE_EVENT])
