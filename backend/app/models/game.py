@@ -68,6 +68,9 @@ class Game(Base):
     is_scraped: Mapped[bool] = mapped_column(default=False, server_default=false())
     needs_review: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_manually_overridden: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # #711: the admin edited that field; the scraper auto-applies it otherwise (score = status + both scores).
+    scheduled_at_overridden: Mapped[bool] = mapped_column(default=False, server_default=false())
+    score_overridden: Mapped[bool] = mapped_column(default=False, server_default=false())
     # #620: an unplayed scraped game whose event left the feed; it waits in the review queue.
     missing_from_source: Mapped[bool] = mapped_column(default=False, server_default=false())
 
