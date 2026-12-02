@@ -347,7 +347,7 @@ def test_accept_suggestion_applies_values_and_clears_override(
 ) -> None:
     team = _make_team(db_session)
     game = _make_game(db_session, team)
-    game.is_manually_overridden = True
+    game.is_manually_overridden = game.scheduled_at_overridden = game.score_overridden = True
     game.scrape_suggestion = {
         "team_score": 90,
         "status": "final",
@@ -367,9 +367,30 @@ def test_accept_suggestion_applies_values_and_clears_override(
     assert body["opponent"]["name"] == "New Opp"
     assert body["scrape_suggestion"] is None
     assert body["is_manually_overridden"] is False
+    db_session.refresh(game)
+    assert (game.scheduled_at_overridden, game.score_overridden) == (False, False)
 
     pending = admin_client.get(f"/teams/{team.id}/games/pending-review").json()
     assert game.id not in {g["id"] for g in pending}
+
+
+def test_patch_flags_only_fields_whose_value_changed(admin_client: TestClient, db_session: Session) -> None:
+    team = _make_team(db_session)
+    game = _make_game(db_session, team)
+    url = f"/teams/{team.id}/games/{game.id}"
+    same = {"scheduled_at": "2026-01-01T18:00:00", "status": "scheduled", "team_score": None}
+
+    admin_client.patch(url, json={**same, "description": "hi"})
+    db_session.refresh(game)
+    assert (game.scheduled_at_overridden, game.score_overridden) == (False, False)
+
+    admin_client.patch(url, json={**same, "scheduled_at": "2026-02-02T20:00:00"})
+    db_session.refresh(game)
+    assert (game.scheduled_at_overridden, game.score_overridden) == (True, False)
+
+    admin_client.patch(url, json={"team_score": 80})
+    db_session.refresh(game)
+    assert game.score_overridden is True
 
 
 def test_reject_suggestion_keeps_values_and_dismisses(

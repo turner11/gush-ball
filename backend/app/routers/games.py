@@ -331,6 +331,11 @@ def update_game(
     has_changes = bool(updates.keys() - {"stats_url"})
     if "stats_url" in updates:
         updates["stats_url"] = sheet_url(updates["stats_url"]) if updates["stats_url"] else None
+    # #711: flag only fields whose value really changed (the form re-sends everything)
+    if "scheduled_at" in updates and updates["scheduled_at"] != game.scheduled_at:
+        game.scheduled_at_overridden = True
+    if any(k in updates and updates[k] != getattr(game, k) for k in ("status", "team_score", "opponent_score")):
+        game.score_overridden = True
     _apply_game_updates(db, game, updates)
     if has_changes:
         game.is_manually_overridden = True
@@ -394,6 +399,8 @@ def accept_game_suggestion(
     game.scrape_suggestion = None
     game.scrape_suggestion_dismissed = False
     game.is_manually_overridden = False
+    game.scheduled_at_overridden = False
+    game.score_overridden = False
     db.commit()
     db.refresh(game)
     return game

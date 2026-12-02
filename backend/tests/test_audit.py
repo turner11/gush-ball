@@ -306,7 +306,7 @@ def test_update_logs_only_changed_fields(admin_client: TestClient, db_session: S
     admin_client.patch(f"/teams/{t.id}/games/{g.id}", json={"team_score": 90})
 
     # an admin edit of a scraped-style game also flips the override flag; nothing else changes
-    assert _rows(db_session)[before].changes == {"team_score": [None, 90], "is_manually_overridden": [False, True]}
+    assert _rows(db_session)[before].changes == {"team_score": [None, 90], "is_manually_overridden": [False, True], "score_overridden": [False, True]}
 
 
 def test_scraper_writes_are_unattributed(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
