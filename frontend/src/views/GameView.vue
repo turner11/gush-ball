@@ -132,6 +132,7 @@ function onHighlightUpdated(clip) {
 function onHighlightRemoved(id) {
   game.value.highlights = game.value.highlights.filter((c) => c.id !== id)
   saved.value = 'highlight-removed'
+  addVideoToggle.value?.focus() // the removed clip's button is gone; don't drop focus to <body>
 }
 
 function onMediaSaved(media) {
@@ -277,6 +278,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
       <VideoClips v-if="game.highlights?.length" :clips="game.highlights">
         <template v-if="canEditBriefing" #note="{ clip }">
           <GameHighlightCaption
+            :key="clip.id"
             :clip="clip"
             :number="game.highlights.indexOf(clip) + 1"
             :team-id="game.team_id"

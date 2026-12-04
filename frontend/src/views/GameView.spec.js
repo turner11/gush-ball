@@ -430,6 +430,21 @@ describe('GameView', () => {
       expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('ההיילייט הוסר')
     })
 
+    it('removing an earlier clip keeps the open caption edit on its own clip and focuses the add button', async () => {
+      const url = 'https://www.youtube.com/watch?v=abcdefghijk'
+      const clips = [1, 2, 3].map((id) => clip({ id, section: `קטע ${id}`, note: `הערה ${id}`, source_url: url }))
+      mockFetch(ok({ ...EDITOR, highlights: clips }))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      const captions = () => wrapper.findAllComponents({ name: 'GameHighlightCaption' })
+      await captions()[1].get('[aria-label="עריכת כיתוב לסרטון 2"]').trigger('click')
+      captions()[0].vm.$emit('removed', 1)
+      await flushPromises()
+      expect(captions()).toHaveLength(2)
+      expect(captions()[1].find('input').exists()).toBe(false)
+      expect(document.activeElement).toBe(addButtons(wrapper)[0].element)
+    })
+
     it('the page has exactly one "הוספת סרטון" button while the footage editor is open', async () => {
       mockFetch(ok(EDITOR))
       await memberUser(MEMBER)
