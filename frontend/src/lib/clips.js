@@ -75,26 +75,30 @@ const KEYS = {
   KeyS: 'focusSection',
   Delete: 'delete',
   Enter: 'confirm',
+  KeyC: 'clearPlayers',
 }
 
 // What a key press means in the studio, or null. Keyed by `event.code` so it works on a Hebrew layout.
 // Ignored while typing in a field (except Esc, which leaves it) and with ctrl/meta/alt held (browser shortcuts).
-export function studioAction(event) {
+// Keypad Enter counts as Enter, and with a number typed (`jerseyPending`) Enter confirms it even from a focused button.
+export function studioAction(event, jerseyPending = false) {
+  const code = event.code === 'NumpadEnter' ? 'Enter' : event.code
   if (event.ctrlKey || event.metaKey || event.altKey) return null
-  if (event.code === 'Escape') return { name: 'cancel' }
+  if (code === 'Escape') return { name: 'cancel' }
   if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return null
-  if (event.code === 'BracketLeft') return { name: event.shiftKey ? 'nudgeEnd' : 'nudgeStart', delta: -1 }
-  if (event.code === 'BracketRight') return { name: event.shiftKey ? 'nudgeEnd' : 'nudgeStart', delta: 1 }
-  if (event.code === 'ArrowLeft') return { name: 'seek', delta: -10 } // literal, not mirrored for RTL
-  if (event.code === 'ArrowRight') return { name: 'seek', delta: 10 }
-  if (event.code === 'Comma') return { name: 'seek', delta: -3 }
-  if (event.code === 'Period') return { name: 'seek', delta: 3 }
-  if (event.code === 'Minus') return { name: 'rate', step: -1 }
-  if (event.code === 'Equal') return { name: 'rate', step: 1 }
+  if (code === 'BracketLeft') return { name: event.shiftKey ? 'nudgeEnd' : 'nudgeStart', delta: -1 }
+  if (code === 'BracketRight') return { name: event.shiftKey ? 'nudgeEnd' : 'nudgeStart', delta: 1 }
+  if (code === 'ArrowLeft') return { name: 'seek', delta: -10 } // literal, not mirrored for RTL
+  if (code === 'ArrowRight') return { name: 'seek', delta: 10 }
+  if (code === 'Comma') return { name: 'seek', delta: -3 }
+  if (code === 'Period') return { name: 'seek', delta: 3 }
+  if (code === 'Minus') return { name: 'rate', step: -1 }
+  if (code === 'Equal') return { name: 'rate', step: 1 }
   if (/^\d$/.test(event.key)) return { name: 'digit', digit: event.key }
+  if (code === 'Enter' && jerseyPending) return { name: 'confirm' }
   // a focused button or link already acts on Space/Enter
-  if ((event.code === 'Space' || event.code === 'Enter') && event.target?.closest?.('button, a, summary')) return null
-  if (event.key === '?' || (event.code === 'Slash' && event.shiftKey)) return { name: 'shortcuts' }
-  const name = KEYS[event.code]
+  if ((code === 'Space' || code === 'Enter') && event.target?.closest?.('button, a, summary')) return null
+  if (event.key === '?' || (code === 'Slash' && event.shiftKey)) return { name: 'shortcuts' }
+  const name = KEYS[code]
   return name ? { name } : null
 }

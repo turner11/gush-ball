@@ -301,6 +301,7 @@ const HANDLERS = {
   focusSection: () => editor.value?.focusSection(),
   delete: deleteSelected,
   confirm: confirmJersey,
+  clearPlayers: () => selected.value?.player_ids.length && change(selected.value, { player_ids: [] }),
   cancel: () => {
     clearJersey()
     document.activeElement?.blur()
@@ -313,7 +314,7 @@ const HANDLERS = {
   },
 }
 function onKeydown(event) {
-  const action = allowed.value && !loading.value ? studioAction(event) : null
+  const action = allowed.value && !loading.value ? studioAction(event, !!jerseyBuffer.value) : null
   if (!action) return
   event.preventDefault() // Space must not scroll the page, S must not type into the field it focuses
   HANDLERS[action.name](action)
