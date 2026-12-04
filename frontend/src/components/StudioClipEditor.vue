@@ -83,6 +83,9 @@ const text = (field, value) => emit('change', { [field]: value.trim() || null })
         <h3 class="field-label">שחקנים בקטע</h3>
         <span v-if="jerseyBuffer" class="badge-muted" dir="ltr">#{{ jerseyBuffer }}…</span>
         <span v-if="jerseyError" class="error-text" role="alert">{{ jerseyError }}</span>
+        <button v-if="clip.player_ids.length" type="button" class="btn-ghost" aria-keyshortcuts="C" @click="emit('change', { player_ids: [] })">
+          ניקוי שחקנים
+        </button>
       </div>
       <div class="flex flex-wrap gap-2">
         <button

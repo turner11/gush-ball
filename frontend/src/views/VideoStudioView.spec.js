@@ -11,6 +11,7 @@ const GAME = { id: 5, team_id: 1, opponent: { name: 'הפועל' }, can_edit_bri
 const PLAYERS = [
   { id: 11, name: 'אלף', jersey_number: 12, is_coach: false },
   { id: 12, name: 'מאמן', jersey_number: null, is_coach: true },
+  { id: 13, name: 'בית', jersey_number: 7, is_coach: false },
 ]
 
 let clips
@@ -296,6 +297,32 @@ describe('VideoStudioView', () => {
     expect(wrapper.text()).toContain('אין שחקן עם מספר 9')
     await press('Escape')
     expect(wrapper.text()).not.toContain('אין שחקן עם מספר 9')
+  })
+
+  it('tags several players by number, even with a button focused, and clears them', async () => {
+    respond()
+    wrapper = await mountStudio()
+    await press('KeyM', 'm')
+    const btn = wrapper.find('[aria-keyshortcuts="M"]').element
+    btn.focus()
+    await press('Digit1', '1', btn)
+    await press('Digit2', '2', btn)
+    expect((await press('NumpadEnter', 'Enter', btn)).defaultPrevented).toBe(true)
+    expect(calls('PATCH').at(-1)[1].body.player_ids).toEqual([11])
+    expect(calls('POST')).toHaveLength(1)
+    await press('Digit7', '7')
+    await press('Enter')
+    expect(calls('PATCH').at(-1)[1].body.player_ids).toEqual([11, 13])
+    await press('KeyC', 'c')
+    expect(calls('PATCH').at(-1)[1].body).toMatchObject({ player_ids: [], is_player_highlight: false })
+    expect(wrapper.text()).not.toContain('ניקוי שחקנים')
+    await press('Digit7', '7')
+    await press('Enter')
+    const clear = wrapper.findAll('button').find((b) => b.text() === 'ניקוי שחקנים')
+    await clear.trigger('click')
+    await flushPromises()
+    expect(calls('PATCH').at(-1)[1].body).toMatchObject({ player_ids: [], is_player_highlight: false })
+    expect(wrapper.text()).not.toContain('ניקוי שחקנים')
   })
 
   it('A needs a tagged player: says so, then toggles the personal highlight', async () => {

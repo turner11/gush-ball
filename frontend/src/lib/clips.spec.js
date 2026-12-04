@@ -80,6 +80,20 @@ describe('studioAction', () => {
     expect(key({ code: 'Delete', key: 'Delete' })).toEqual({ name: 'delete' })
     expect(key({ code: 'KeyR', key: 'ר' })).toEqual({ name: 'preview' })
   })
+  it('confirms on keypad Enter as well as Return', () => {
+    expect(key({ code: 'NumpadEnter', key: 'Enter' })).toEqual({ name: 'confirm' })
+    expect(key({ code: 'Enter', key: 'Enter' })).toEqual({ name: 'confirm' })
+  })
+  it('maps C to clearing the tagged players', () => {
+    expect(key({ code: 'KeyC', key: 'c' })).toEqual({ name: 'clearPlayers' })
+  })
+  it('a pending jersey number takes Enter from a focused button', () => {
+    const button = document.createElement('button')
+    expect(key({ code: 'Enter', key: 'Enter' }, button)).toBeNull()
+    expect(studioAction({ target: button, code: 'Enter', key: 'Enter' }, true)).toEqual({ name: 'confirm' })
+    expect(studioAction({ target: button, code: 'NumpadEnter', key: 'Enter' }, true)).toEqual({ name: 'confirm' })
+    expect(studioAction({ target: document.createElement('input'), code: 'Enter', key: 'Enter' }, true)).toBeNull()
+  })
   it('maps ? to the shortcuts panel, but not typed in a field', () => {
     expect(key({ code: 'Slash', key: '?', shiftKey: true })).toEqual({ name: 'shortcuts' })
     expect(key({ code: 'Slash', key: '?', shiftKey: true }, document.createElement('input'))).toBeNull()
