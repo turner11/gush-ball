@@ -371,7 +371,10 @@ describe('PlayerView', () => {
     it("the owner's empty photos and videos prompt opens the editor (#385)", async () => {
       await signIn({ username: 'a', player_ids: [3] }, EMPTY)
       const wrapper = await mountAt('/players/3')
-      expect(buttonNamed(wrapper, 'הוספת סרטון')).toBeTruthy()
+      await buttonNamed(wrapper, 'הוספת סרטון לעמוד שלי').trigger('click')
+      expect(wrapper.find('#player-video-title').exists()).toBe(true)
+      expect(wrapper.find('#profile-form').exists()).toBe(false)
+      await buttonNamed(wrapper, 'סגירה').trigger('click')
       await buttonNamed(wrapper, 'הוספת תמונות').trigger('click')
       expect(wrapper.find('#profile-form').exists()).toBe(true)
       expect(buttonNamed(wrapper, 'עריכת הפרופיל שלי').attributes('aria-expanded')).toBe('true')
@@ -385,7 +388,7 @@ describe('PlayerView', () => {
         expect(wrapper.findAll('h2').map((h) => h.text())).toContain('תמונות')
         expect(wrapper.text()).toContain('אין תמונות עדיין')
         expect(buttonNamed(wrapper, 'הוספת תמונות')).toBeUndefined()
-        expect(buttonNamed(wrapper, 'הוספת סרטון')).toBeUndefined()
+        expect(buttonNamed(wrapper, 'הוספת סרטון לעמוד שלי')).toBeUndefined()
         expect(wrapper.find('.empty-state').exists()).toBe(false)
         expect(wrapper.text()).not.toContain('סרטונים')
       }
@@ -424,7 +427,59 @@ describe('PlayerView', () => {
       expect(wrapper.find('#profile-form').exists()).toBe(true)
       expect(wrapper.find('#profile-name').exists()).toBe(false)
       expect(wrapper.text()).toContain('תמונות')
-      expect(wrapper.text()).toContain('סרטונים')
+      expect(wrapper.find('#profile-form #player-video-title').exists()).toBe(false)
+    })
+
+    const PERSONAL = { id: 30, title: 'אישי', url: 'https://youtu.be/aaaaaaaaaaa' }
+    const withPersonal = () => {
+      const base = okFetch()
+      let videos = [PERSONAL]
+      global.fetch = vi.fn((url, options) => {
+        if (url === '/api/players/3') return Promise.resolve({ ok: true, status: 200, json: async () => ({ ...PLAYER, videos }) })
+        if (url === '/api/players/3/videos' && options?.method === 'POST')
+          return Promise.resolve({ ok: true, status: 201, json: async () => ({ id: 31, title: 'חדש', url: 'https://youtu.be/bbbbbbbbbbb' }) })
+        if (options?.method === 'DELETE') {
+          videos = []
+          return Promise.resolve({ ok: true, status: 204, json: async () => null })
+        }
+        return base(url, options)
+      })
+    }
+
+    it('team admin adds a video from the videos section', async () => {
+      withPersonal()
+      useAuth().user.value = { username: 'a', team_ids: [1], player_ids: [] }
+      const wrapper = await mountAt('/players/3')
+      await wrapper.findAll('button').find((b) => b.text() === 'הוספת סרטון לשחקן').trigger('click')
+      await wrapper.find('#player-video-title').setValue('חדש')
+      await wrapper.find('#player-video-url').setValue('https://youtu.be/bbbbbbbbbbb')
+      await wrapper.find('[data-testid="add-video"]').trigger('click')
+      await flushPromises()
+      expect(global.fetch).toHaveBeenCalledWith('/api/players/3/videos', expect.objectContaining({ method: 'POST' }))
+      expect(wrapper.text()).toContain('חדש')
+    })
+
+    it('editors delete only personal videos; tagged team videos are labelled', async () => {
+      withPersonal()
+      useAuth().user.value = { username: 'a', team_ids: [1], player_ids: [] }
+      const wrapper = await mountAt('/players/3')
+      const removes = wrapper.findAll('button').filter((b) => b.text() === 'הסרה')
+      expect(removes).toHaveLength(1)
+      expect(wrapper.text()).toContain('מקושר מסרטוני הקבוצה')
+      await removes[0].trigger('click')
+      await flushPromises()
+      expect(global.fetch).toHaveBeenCalledWith('/api/players/3/videos/30', expect.objectContaining({ method: 'DELETE' }))
+      expect(wrapper.text()).not.toContain('אישי')
+    })
+
+    it('visitors see no add, delete or linked badge', async () => {
+      withPersonal()
+      useAuth().user.value = null
+      const wrapper = await mountAt('/players/3')
+      expect(wrapper.text()).toContain('אישי')
+      expect(wrapper.findAll('button').filter((b) => b.text() === 'הסרה')).toHaveLength(0)
+      expect(wrapper.text()).not.toContain('מקושר מסרטוני הקבוצה')
+      expect(wrapper.text()).not.toContain('הוספת סרטון')
     })
 
     it('marks the first image as main and a click on another sets it main (#557)', async () => {

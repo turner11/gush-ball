@@ -2,7 +2,6 @@
 import { nextTick, onMounted, ref } from 'vue'
 
 import ImageUpload from './ImageUpload.vue'
-import PlayerVideosEditor from './PlayerVideosEditor.vue'
 import { apiFetch } from '../lib/api'
 
 const props = defineProps({
@@ -103,11 +102,6 @@ async function removeImage(image) {
       </ul>
       <p v-else class="empty-state">אין תמונות עדיין</p>
       <div ref="uploadWrap" class="mt-2"><ImageUpload multiple label="העלאת תמונות" @uploaded="addImage" /></div>
-    </div>
-
-    <div>
-      <h2 class="field-label">סרטונים</h2>
-      <PlayerVideosEditor :player="player" @change="(videos) => emit('saved', { ...player, videos })" />
     </div>
 
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>

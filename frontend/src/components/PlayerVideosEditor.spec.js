@@ -42,16 +42,10 @@ describe('PlayerVideosEditor', () => {
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).url).toContain('t=30')
   })
 
-  it('removes a video and emits the filtered list', async () => {
-    global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 204, json: async () => null }))
+  it('סגירה emits close', async () => {
     const wrapper = mountEditor()
-    await wrapper.find('[data-testid="remove-video"]').trigger('click')
-    await flushPromises()
-
-    const [url, init] = global.fetch.mock.calls[0]
-    expect(url).toBe('/api/players/3/videos/5')
-    expect(init.method).toBe('DELETE')
-    expect(wrapper.emitted('change')[0][0]).toEqual([])
+    await wrapper.findAll('button').find((b) => b.text() === 'סגירה').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
   it('shows the server message on 409 (video cap)', async () => {

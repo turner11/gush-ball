@@ -1,16 +1,19 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import { apiFetch } from '../lib/api'
 import VideoSegmentFields from './VideoSegmentFields.vue'
 
 const props = defineProps({ player: { type: Object, required: true } })
-const emit = defineEmits(['change'])
+const emit = defineEmits(['change', 'close'])
 
 const title = ref('')
 const url = ref('')
 const adding = ref(false)
 const error = ref('')
+const titleInput = ref(null)
+
+onMounted(() => titleInput.value?.focus())
 
 async function add() {
   if (adding.value || !title.value.trim() || !url.value.trim()) return
@@ -31,41 +34,15 @@ async function add() {
     adding.value = false
   }
 }
-
-async function remove(video) {
-  error.value = ''
-  try {
-    await apiFetch(`/players/${props.player.id}/videos/${video.id}`, { method: 'DELETE' })
-    emit('change', props.player.videos.filter((v) => v.id !== video.id))
-  } catch {
-    error.value = 'שגיאה במחיקת הסרטון, נסו שוב'
-  }
-}
 </script>
 
 <template>
   <div class="space-y-2">
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>
 
-    <ul v-if="player.videos.length" class="space-y-2">
-      <li v-for="video in player.videos" :key="video.id" class="flex items-center gap-3">
-        <span class="min-w-0 flex-1 truncate">{{ video.title }}</span>
-        <button
-          type="button"
-          class="btn-danger-ghost"
-          data-testid="remove-video"
-          :aria-label="`הסר סרטון — ${video.title}`"
-          @click="remove(video)"
-        >
-          הסר
-        </button>
-      </li>
-    </ul>
-    <p v-else class="empty-state">אין סרטונים עדיין</p>
-
     <div>
       <label for="player-video-title" class="field-label">כותרת הסרטון</label>
-      <input id="player-video-title" v-model="title" type="text" maxlength="200" class="field-input" @keydown.enter.prevent="add" />
+      <input id="player-video-title" ref="titleInput" v-model="title" type="text" maxlength="200" class="field-input" @keydown.enter.prevent="add" />
     </div>
     <div>
       <label for="player-video-url" class="field-label">קישור יוטיוב</label>
@@ -82,8 +59,11 @@ async function remove(video) {
       <p id="player-video-hint" class="text-sm text-muted">youtube.com או youtu.be</p>
     </div>
     <VideoSegmentFields v-model="url" id="player-video-segment" />
-    <button type="button" class="btn-secondary" data-testid="add-video" :disabled="adding" @click="add">
-      {{ adding ? 'מוסיף…' : 'הוספת סרטון' }}
-    </button>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn-secondary" data-testid="add-video" :disabled="adding" @click="add">
+        {{ adding ? 'מוסיף…' : 'הוספת סרטון' }}
+      </button>
+      <button type="button" class="btn-secondary" @click="emit('close')">סגירה</button>
+    </div>
   </div>
 </template>
