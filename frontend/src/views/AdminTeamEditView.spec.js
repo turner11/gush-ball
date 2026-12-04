@@ -48,7 +48,11 @@ describe('AdminTeamEditView', () => {
     vi.resetModules()
     router = createRouter({
       history: createWebHistory(),
-      routes: [{ path: '/admin/teams/:id', component: { template: '<div/>' } }],
+      routes: [
+        { path: '/admin/teams/:id', component: { template: '<div/>' } },
+        { path: '/:slug/media', component: { template: '<div/>' } },
+        { path: '/:slug/playbook', component: { template: '<div/>' } },
+      ],
     })
     router.push('/admin/teams/1')
     await router.isReady()
@@ -107,7 +111,20 @@ describe('AdminTeamEditView', () => {
     const wrapper = await mountView()
 
     const resources = wrapper.findAllComponents({ name: 'TeamContentSection' }).map((c) => c.props('resource'))
-    expect(resources).toEqual(['links', 'videos', 'images', 'posts', 'plays'])
+    expect(resources).toEqual(['links', 'images', 'posts'])
+    const urls = global.fetch.mock.calls.map(([u]) => String(u))
+    expect(urls).not.toContain('/api/teams/1/videos')
+    expect(urls).not.toContain('/api/teams/1/plays')
+  })
+
+  it('links video and play management to the media and playbook pages (#718)', async () => {
+    mockFetch({ 'GET /api/teams/1': () => jsonRes(TEAM), ...CONTENT_HANDLERS })
+
+    const wrapper = await mountView()
+
+    const hrefOf = (text) => wrapper.findAll('a').find((a) => a.text() === text)?.attributes('href')
+    expect(hrefOf('ניהול בעמוד המדיה →')).toBe('/team_a/media?tab=videos')
+    expect(hrefOf('ניהול בעמוד הפלייבוק →')).toBe('/team_a/playbook')
   })
 
   it('saves about, sending null when cleared', async () => {

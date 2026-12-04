@@ -16,7 +16,7 @@ function jsonRes(body) {
   return { ok: true, status: 200, json: async () => body }
 }
 
-async function mountView({ videos = VIDEOS, images = IMAGES, games = [], query = {} } = {}) {
+async function mountView({ videos = VIDEOS, images = IMAGES, games = [], query = {}, attachTo } = {}) {
   const data = { videos, images, games, players: [] }
   global.fetch = vi.fn((url) => {
     const kind = String(url).split('/').pop()
@@ -24,7 +24,7 @@ async function mountView({ videos = VIDEOS, images = IMAGES, games = [], query =
     return Promise.resolve(jsonRes(data[kind]))
   })
   const { default: MediaView } = await import('./MediaView.vue')
-  const wrapper = mount(MediaView, { global: { provide: { [routeLocationKey]: { query } } } })
+  const wrapper = mount(MediaView, { attachTo, global: { provide: { [routeLocationKey]: { query } } } })
   await flushPromises()
   return wrapper
 }
@@ -158,6 +158,23 @@ describe('MediaView', () => {
       await flushPromises()
       expect(global.fetch.mock.calls.map(([u]) => u)).toContain('/api/teams/1/videos')
       expect(wrapper.findAll('button').some((b) => b.text() === 'הוספה')).toBe(false)
+    })
+
+    it('an editor with no videos gets an add CTA that opens the editor at the first field (#718)', async () => {
+      const { useAuth } = await import('../composables/useAuth')
+      useAuth().user.value = { id: 1, team_ids: [1] }
+      const wrapper = await mountView({ videos: [], query: { tab: 'videos' }, attachTo: document.body })
+      await wrapper.get('.empty-state button').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('button').some((b) => b.text() === 'הוספה')).toBe(true)
+      expect(document.activeElement.id).toBe('videos-title')
+      wrapper.unmount()
+    })
+
+    it('a visitor with no videos sees the empty state without a CTA (#718)', async () => {
+      const wrapper = await mountView({ videos: [], query: { tab: 'videos' } })
+      expect(wrapper.get('.empty-state').text()).toBe('אין סרטונים עדיין.')
+      expect(wrapper.findAll('button').some((b) => b.text() === 'הוספת סרטון')).toBe(false)
     })
 
     it('visitors and preview see no edit button', async () => {
