@@ -278,6 +278,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         <template v-if="canEditBriefing" #note="{ clip }">
           <GameHighlightCaption
             :clip="clip"
+            :number="game.highlights.indexOf(clip) + 1"
             :team-id="game.team_id"
             :studio-route="studioRoute"
             @updated="onHighlightUpdated"

@@ -45,6 +45,14 @@ describe('GameVideoAddForm', () => {
     expect(apiFetch).not.toHaveBeenCalled()
   })
 
+  it('a network failure shows the generic message, not the raw error', async () => {
+    apiFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const wrapper = mountForm()
+    expect(wrapper.get('label[for="game-video-url"]').text()).toBe('קישור')
+    await submit(wrapper, A)
+    expect(wrapper.get('[role="alert"]').text()).toBe('שגיאה בהוספת הסרטון, נסו שוב')
+  })
+
   it('footage PUTs the appended list to video-urls and emits it', async () => {
     apiFetch.mockResolvedValue([A, B])
     const wrapper = mountForm([A])

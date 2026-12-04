@@ -9,7 +9,7 @@ vi.mock('../lib/api', () => ({ apiFetch: vi.fn() }))
 const CLIP = { id: 7, note: 'מהפינה' }
 const mountIt = () =>
   mount(GameHighlightCaption, {
-    props: { clip: CLIP, teamId: 1, studioRoute: { path: '/team_a/games/5/studio' } },
+    props: { clip: CLIP, number: 2, teamId: 1, studioRoute: { path: '/team_a/games/5/studio' } },
     global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="`${to.path}?clip=${to.query.clip}`"><slot /></a>' } } },
   })
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text)
@@ -35,6 +35,20 @@ describe('GameHighlightCaption', () => {
     await flushPromises()
     expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { is_highlight: false } })
     expect(wrapper.emitted('removed')[0]).toEqual([7])
+  })
+
+  it('buttons carry the clip number and focus returns to the edit button after cancel', async () => {
+    const wrapper = mount(GameHighlightCaption, {
+      props: { clip: CLIP, number: 2, teamId: 1, studioRoute: { path: '/x' } },
+      global: { stubs: { RouterLink: true } },
+      attachTo: document.body,
+    })
+    expect(wrapper.get('[aria-label="הסרת סרטון 2 מההיילייטס"]').exists()).toBe(true)
+    await wrapper.get('[aria-label="עריכת כיתוב לסרטון 2"]').trigger('click')
+    await button(wrapper, 'ביטול').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[aria-label="עריכת כיתוב לסרטון 2"]').element)
+    wrapper.unmount()
   })
 
   it('the studio link selects this clip', () => {

@@ -33,9 +33,9 @@ async function addHighlight() {
 
 async function addFootage() {
   const link = url.value.trim()
-  if (!youtubeId(link)) throw new Error('רק קישורי YouTube')
+  if (!youtubeId(link)) return (error.value = 'רק קישורי YouTube')
   const list = appendFootage(props.videoUrls, link)
-  if (list === props.videoUrls) throw new Error('הסרטון כבר ברשימת הצילומים')
+  if (list === props.videoUrls) return (error.value = 'הסרטון כבר ברשימת הצילומים')
   emit('footage', await apiFetch(`/teams/${props.teamId}/games/${props.gameId}/video-urls`, { method: 'PUT', body: list }))
 }
 
@@ -45,7 +45,7 @@ async function onSubmit() {
   try {
     await (kind.value === 'highlight' ? addHighlight() : addFootage())
   } catch (e) {
-    error.value = e.status ? (ERRORS[kind.value][e.status] ?? (e.status === 403 ? 'אין הרשאה' : 'שגיאה בהוספת הסרטון, נסו שוב')) : e.message
+    error.value = ERRORS[kind.value][e.status] ?? (e.status === 403 ? 'אין הרשאה' : 'שגיאה בהוספת הסרטון, נסו שוב')
   } finally {
     saving.value = false
   }
@@ -55,7 +55,7 @@ async function onSubmit() {
 <template>
   <form class="space-y-4" @submit.prevent="onSubmit">
     <div>
-      <label for="game-video-url" class="field-label">קישור YouTube</label>
+      <label for="game-video-url" class="field-label">קישור</label>
       <input id="game-video-url" v-model="url" type="url" class="field-input w-full" dir="ltr" inputmode="url" required />
     </div>
     <fieldset>

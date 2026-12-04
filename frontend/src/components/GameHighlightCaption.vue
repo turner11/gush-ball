@@ -2,24 +2,26 @@
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import { useInlineEditor } from '../composables/useInlineEditor'
 import { apiFetch } from '../lib/api'
 
 // The editor's version of one highlight's note line: edit the caption, un-highlight, or open it in the studio.
 // Un-highlighting is a PATCH, not a DELETE: the game payload can't say whether the clip is also in a briefing.
 const props = defineProps({
   clip: { type: Object, required: true },
+  number: { type: Number, required: true },
   teamId: { type: Number, required: true },
   studioRoute: { type: Object, required: true },
 })
 const emit = defineEmits(['updated', 'removed'])
 
-const editing = ref(false)
+const { editing, toggleEl, toggle } = useInlineEditor(ref(true))
 const draft = ref('')
 const error = ref('')
 
 function startEdit() {
   draft.value = props.clip.note ?? ''
-  editing.value = true
+  toggle()
 }
 
 async function patch(body) {
@@ -35,7 +37,7 @@ async function patch(body) {
 async function saveCaption() {
   const updated = await patch({ note: draft.value.trim() || null })
   if (!updated) return
-  editing.value = false
+  toggle()
   emit('updated', updated)
 }
 
@@ -52,14 +54,14 @@ async function remove() {
         <input :id="`caption-${clip.id}`" v-model="draft" type="text" class="field-input w-full" />
       </div>
       <button type="submit" class="btn-primary">שמירה</button>
-      <button type="button" class="btn-ghost" @click="editing = false">ביטול</button>
+      <button type="button" class="btn-ghost" @click="toggle">ביטול</button>
     </form>
     <template v-else>
       <p v-if="clip.note" class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn-ghost" @click="startEdit">עריכת כיתוב</button>
-        <button type="button" class="btn-danger-ghost" @click="remove">הסרה מההיילייטס</button>
-        <RouterLink :to="{ ...studioRoute, query: { clip: clip.id } }" class="section-link">בסטודיו</RouterLink>
+        <button ref="toggleEl" type="button" class="btn-ghost" :aria-label="`עריכת כיתוב לסרטון ${number}`" @click="startEdit">עריכת כיתוב</button>
+        <button type="button" class="btn-danger-ghost" :aria-label="`הסרת סרטון ${number} מההיילייטס`" @click="remove">הסרה מההיילייטס</button>
+        <RouterLink :to="{ ...studioRoute, query: { clip: clip.id } }" class="section-link" :aria-label="`סרטון ${number} בסטודיו`">בסטודיו</RouterLink>
       </div>
     </template>
     <p v-if="error" class="error-text" role="alert">{{ error }}</p>
