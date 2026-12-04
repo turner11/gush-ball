@@ -1,0 +1,43 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { apiFetch } from '../lib/api'
+import GameHighlightCaption from './GameHighlightCaption.vue'
+
+vi.mock('../lib/api', () => ({ apiFetch: vi.fn() }))
+
+const CLIP = { id: 7, note: 'מהפינה' }
+const mountIt = () =>
+  mount(GameHighlightCaption, {
+    props: { clip: CLIP, teamId: 1, studioRoute: { path: '/team_a/games/5/studio' } },
+    global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="`${to.path}?clip=${to.query.clip}`"><slot /></a>' } } },
+  })
+const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text)
+
+describe('GameHighlightCaption', () => {
+  beforeEach(() => apiFetch.mockReset())
+
+  it('editing the caption PATCHes only note and emits updated', async () => {
+    apiFetch.mockResolvedValue({ id: 7, note: 'חדש' })
+    const wrapper = mountIt()
+    await button(wrapper, 'עריכת כיתוב').trigger('click')
+    await wrapper.get('input').setValue(' חדש ')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { note: 'חדש' } })
+    expect(wrapper.emitted('updated')[0]).toEqual([{ id: 7, note: 'חדש' }])
+  })
+
+  it('remove PATCHes only is_highlight false and emits removed', async () => {
+    apiFetch.mockResolvedValue({})
+    const wrapper = mountIt()
+    await button(wrapper, 'הסרה מההיילייטס').trigger('click')
+    await flushPromises()
+    expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { is_highlight: false } })
+    expect(wrapper.emitted('removed')[0]).toEqual([7])
+  })
+
+  it('the studio link selects this clip', () => {
+    expect(mountIt().get('a').attributes('href')).toBe('/team_a/games/5/studio?clip=7')
+  })
+})

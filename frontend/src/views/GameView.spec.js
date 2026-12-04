@@ -383,6 +383,61 @@ describe('GameView', () => {
       const { wrapper } = await mountAt(true)
       expect(heads(wrapper)).not.toContain('היילייטס')
     })
+
+    const EDITOR = { ...GAME, can_edit_briefing: true, video_urls: [], highlights: [] }
+    const addButtons = (wrapper) => wrapper.findAll('button').filter((b) => b.text() === 'הוספת סרטון')
+
+    it('an editor sees an empty highlights card with the add button', async () => {
+      mockFetch(ok(EDITOR))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      expect(heads(wrapper)).toContain('היילייטס')
+      expect(wrapper.text()).toContain('עדיין אין היילייטס')
+      expect(addButtons(wrapper)).toHaveLength(1)
+    })
+
+    it('an added highlight shows in the list and is announced', async () => {
+      mockFetch(ok(EDITOR))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      await addButtons(wrapper)[0].trigger('click')
+      wrapper.findComponent({ name: 'GameVideoAddForm' }).vm.$emit('highlight', clip({ id: 3, section: null, source_url: 'https://www.youtube.com/watch?v=abcdefghijk', note: 'חדש' }))
+      await flushPromises()
+      expect(wrapper.findAll('iframe')).toHaveLength(1)
+      expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('ההיילייט נוסף')
+      expect(wrapper.findComponent({ name: 'GameVideoAddForm' }).exists()).toBe(false)
+    })
+
+    it('added footage updates the footage card and is announced', async () => {
+      mockFetch(ok(EDITOR))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      await addButtons(wrapper)[0].trigger('click')
+      wrapper.findComponent({ name: 'GameVideoAddForm' }).vm.$emit('footage', ['https://youtu.be/bbbbbbbbbbb'])
+      await flushPromises()
+      expect(wrapper.text()).toContain('https://youtu.be/bbbbbbbbbbb')
+      expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('הסרטון נוסף לצילומי המשחק')
+    })
+
+    it('a removed highlight leaves the list', async () => {
+      mockFetch(ok({ ...EDITOR, highlights: [clip({ id: 3, source_url: 'https://www.youtube.com/watch?v=abcdefghijk' })] }))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      expect(wrapper.findAll('iframe')).toHaveLength(1)
+      wrapper.findComponent({ name: 'GameHighlightCaption' }).vm.$emit('removed', 3)
+      await flushPromises()
+      expect(wrapper.findAll('iframe')).toHaveLength(0)
+      expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('ההיילייט הוסר')
+    })
+
+    it('the page has exactly one "הוספת סרטון" button while the footage editor is open', async () => {
+      mockFetch(ok(EDITOR))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      await wrapper.findAll('button').find((b) => b.text() === 'עריכת צילומים').trigger('click')
+      await wrapper.get('[data-test="add-video"]').trigger('click')
+      expect(addButtons(wrapper)).toHaveLength(1)
+    })
   })
 
   describe('video studio link (#682)', () => {

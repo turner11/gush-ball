@@ -40,7 +40,7 @@ async function onSubmit() {
         <button type="button" class="btn-danger-ghost shrink-0" :aria-label="`הסרת סרטון ${i + 1}`" @click="list.splice(i, 1)">הסרה</button>
       </div>
     </div>
-    <button v-if="list.length < MAX_VIDEOS" type="button" class="btn-ghost" data-test="add-video" @click="list.push('')">הוספת סרטון</button>
+    <button v-if="list.length < MAX_VIDEOS" type="button" class="btn-ghost" data-test="add-video" @click="list.push('')">קישור נוסף</button>
 
     <p v-if="saveError" class="error-text" role="alert">{{ saveError }}</p>
     <div class="sticky-actions">
