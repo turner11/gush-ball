@@ -14,7 +14,7 @@ import { BACKGROUND_PRESETS, backgroundSrc, isPresetBackground } from '../lib/ba
 import { CONTENT_SECTIONS } from '../lib/teamContent'
 
 // Explicit list: CONTENT_SECTIONS also holds club-only sections (clubImages shares resource 'images').
-const TEAM_SECTIONS = ['links', 'videos', 'images', 'teamPosts', 'plays'].map((k) => CONTENT_SECTIONS[k])
+const TEAM_SECTIONS = ['links', 'images', 'teamPosts'].map((k) => CONTENT_SECTIONS[k])
 
 const route = useRoute()
 const teamId = route.params.id
@@ -256,6 +256,13 @@ onMounted(() => Promise.all([load(), loadClubOptions()]))
           :reorderable="section.reorderable"
         />
       </div>
+      <section class="card space-y-3">
+        <h2 class="section-title">סרטונים ופלייבוק</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <RouterLink class="section-link" :to="`/${teamSlug(team)}/media?tab=videos`">ניהול בעמוד המדיה →</RouterLink>
+          <RouterLink class="section-link" :to="`/${teamSlug(team)}/playbook`">ניהול בעמוד הפלייבוק →</RouterLink>
+        </div>
+      </section>
       <TeamAdminsSection v-if="fullAdmin || clubAdmin(team.club)" :team-id="teamId" :club="team.club" />
     </template>
     <div v-else-if="loading" class="space-y-3" aria-busy="true">

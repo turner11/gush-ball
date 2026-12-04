@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { useRoute } from 'vue-router'
 
@@ -55,6 +55,13 @@ watch(selectedTeamId, load, { immediate: true })
 const canEdit = computed(() => !!selectedTeamId.value && canEditTeam(selectedTeamId.value))
 const { editing, toggleEl: editToggle, toggle: toggleEditing } = useInlineEditor(canEdit, load) // closing shows what the editors changed
 
+// The CTA unmounts when the editor opens, so move focus to the first field.
+async function addVideo() {
+  toggleEditing()
+  await nextTick()
+  document.getElementById('videos-title')?.focus()
+}
+
 // The home page's "all videos" link opens ?tab=videos.
 const defaultTab = useRoute()?.query.tab === 'videos' ? 'videos' : 'images'
 const tabs = [
@@ -102,6 +109,10 @@ const tabs = [
         <ul v-else-if="media.videos.length" class="grid gap-6 sm:grid-cols-2">
           <li v-for="video in media.videos" :key="video.id"><VideoCard :video="video" :level="2" /></li>
         </ul>
+        <div v-else-if="canEdit" class="empty-state space-y-3">
+          <p>עדיין אין סרטונים לקבוצה.</p>
+          <button type="button" class="btn-primary" @click="addVideo">הוספת סרטון</button>
+        </div>
         <p v-else class="empty-state">אין סרטונים עדיין.</p>
       </TabsContent>
     </TabsRoot>
