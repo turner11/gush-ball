@@ -301,7 +301,10 @@ const HANDLERS = {
   focusSection: () => editor.value?.focusSection(),
   delete: deleteSelected,
   confirm: confirmJersey,
-  clearPlayers: () => selected.value?.player_ids.length && change(selected.value, { player_ids: [] }),
+  clearPlayers: () => {
+    clearJersey()
+    if (selected.value?.player_ids.length) change(selected.value, { player_ids: [] })
+  },
   cancel: () => {
     clearJersey()
     document.activeElement?.blur()

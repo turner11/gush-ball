@@ -313,9 +313,11 @@ describe('VideoStudioView', () => {
     await press('Digit7', '7')
     await press('Enter')
     expect(calls('PATCH').at(-1)[1].body.player_ids).toEqual([11, 13])
+    await press('Digit1', '1')
     await press('KeyC', 'c')
     expect(calls('PATCH').at(-1)[1].body).toMatchObject({ player_ids: [], is_player_highlight: false })
     expect(wrapper.text()).not.toContain('ניקוי שחקנים')
+    expect(wrapper.text()).not.toContain('#1…') // C also drops a half-typed number
     await press('Digit7', '7')
     await press('Enter')
     const clear = wrapper.findAll('button').find((b) => b.text() === 'ניקוי שחקנים')
@@ -323,6 +325,7 @@ describe('VideoStudioView', () => {
     await flushPromises()
     expect(calls('PATCH').at(-1)[1].body).toMatchObject({ player_ids: [], is_player_highlight: false })
     expect(wrapper.text()).not.toContain('ניקוי שחקנים')
+    expect(document.activeElement.getAttribute('aria-pressed')).toBe('false') // focus moves to the first roster chip
   })
 
   it('A needs a tagged player: says so, then toggles the personal highlight', async () => {

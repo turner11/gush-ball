@@ -15,6 +15,7 @@ const props = defineProps({
 const emit = defineEmits(['change', 'delete'])
 
 const section = useTemplateRef('section')
+const rosterChips = useTemplateRef('rosterChips')
 defineExpose({ focusSection: () => section.value?.focus() })
 
 const NUDGES = [
@@ -28,6 +29,11 @@ const time = (seconds) => (seconds === null ? '--:--' : formatTimestamp(seconds)
 const canNudge = (n) => nudge(props.clip, n.which, n.delta) !== null
 const toggleTag = (id) =>
   emit('change', { player_ids: props.clip.player_ids.includes(id) ? props.clip.player_ids.filter((p) => p !== id) : [...props.clip.player_ids, id] })
+// The clear button disappears once the tags are gone, so hand focus to the first chip instead of dropping it to the page.
+const clearTags = () => {
+  emit('change', { player_ids: [] })
+  rosterChips.value?.querySelector('button')?.focus()
+}
 const text = (field, value) => emit('change', { [field]: value.trim() || null })
 </script>
 
@@ -83,11 +89,11 @@ const text = (field, value) => emit('change', { [field]: value.trim() || null })
         <h3 class="field-label">שחקנים בקטע</h3>
         <span v-if="jerseyBuffer" class="badge-muted" dir="ltr">#{{ jerseyBuffer }}…</span>
         <span v-if="jerseyError" class="error-text" role="alert">{{ jerseyError }}</span>
-        <button v-if="clip.player_ids.length" type="button" class="btn-ghost" aria-keyshortcuts="C" @click="emit('change', { player_ids: [] })">
+        <button v-if="clip.player_ids.length" type="button" class="btn-ghost" aria-keyshortcuts="C" @click="clearTags">
           ניקוי שחקנים
         </button>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div ref="rosterChips" class="flex flex-wrap gap-2">
         <button
           v-for="p in roster"
           :key="p.id"
