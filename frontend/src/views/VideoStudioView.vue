@@ -11,6 +11,7 @@ import { useClipStudio } from '../composables/useClipStudio'
 import { useSelectedTeam } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
 import { clipsAt, DESTINATIONS, momentRange, needsGame, needsPlayer, nudge, studioAction, studioPrefs } from '../lib/clips'
+import { appendFootage } from '../lib/games'
 import { formatTimestamp, withVideoSegment, youtubeId } from '../lib/youtube'
 
 const route = useRoute()
@@ -94,7 +95,11 @@ async function load() {
     game.value = loadedGame
     canEdit.value = editable
     roster.value = players.filter((p) => !p.is_coach)
-    activeUrl.value = loadedGame?.video_urls?.[0] ?? (youtubeId(selected.value?.source_url) ? selected.value.source_url : '')
+    const wanted = clips.value.find((c) => c.id === Number(route.query.clip)) // NaN matches nothing
+    if (wanted) select(wanted)
+    activeUrl.value = youtubeId(wanted?.source_url)
+      ? wanted.source_url
+      : (loadedGame?.video_urls?.[0] ?? (youtubeId(selected.value?.source_url) ? selected.value.source_url : ''))
   } catch (e) {
     if (id !== selectedTeamId.value) return
     team.value = game.value = null
@@ -130,8 +135,20 @@ function pickPasted() {
     return
   }
   pasteError.value = ''
-  showVideo(pasted.value.trim())
+  const url = pasted.value.trim()
+  showVideo(url)
   pasted.value = ''
+  if (game.value) saveFootage(url)
+}
+// A link pasted in a game's studio joins the game's footage, so it is a button next time.
+async function saveFootage(url) {
+  const list = appendFootage(game.value.video_urls, url)
+  if (list === game.value.video_urls) return
+  try {
+    game.value.video_urls = await apiFetch(`/teams/${selectedTeamId.value}/games/${game.value.id}/video-urls`, { method: 'PUT', body: list })
+  } catch {
+    status.value = 'הסרטון לא נשמר בצילומי המשחק'
+  }
 }
 const rate = ref(1) // the player's playback rate, as it reports it
 function onRateChange(r) {

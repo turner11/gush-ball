@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { homeFirst, liveStatsUrl, played, result, scoringTotals, sheetCopyUrl, teamMedia } from './games'
+import { appendFootage, homeFirst, liveStatsUrl, played, result, scoringTotals, sheetCopyUrl, teamMedia } from './games'
 
 describe('played', () => {
   it('needs both scores', () => {
@@ -148,5 +148,16 @@ describe('teamMedia', () => {
 
   it('tolerates games without media fields', () => {
     expect(teamMedia([], [], [{ id: 1, scheduled_at: '2026-01-01T18:00:00' }])).toEqual({ videos: [], images: [] })
+  })
+})
+
+describe('appendFootage', () => {
+  const A = 'https://www.youtube.com/watch?v=abcdefghijk'
+  it('appends a new YouTube URL', () => {
+    expect(appendFootage([A], 'https://youtu.be/bbbbbbbbbbb')).toEqual([A, 'https://youtu.be/bbbbbbbbbbb'])
+  })
+  it('returns the same array when the video is already listed in another URL form', () => {
+    const urls = [A]
+    expect(appendFootage(urls, 'https://youtu.be/abcdefghijk')).toBe(urls)
   })
 })
