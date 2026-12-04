@@ -7,6 +7,7 @@ import LineChart from '../components/LineChart.vue'
 import LoadError from '../components/LoadError.vue'
 import PlayerCard from '../components/PlayerCard.vue'
 import PlayerProfileForm from '../components/PlayerProfileForm.vue'
+import PlayerVideosEditor from '../components/PlayerVideosEditor.vue'
 import VideoCard from '../components/VideoCard.vue'
 import VideoClips from '../components/VideoClips.vue'
 import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
@@ -25,6 +26,27 @@ const canEdit = computed(() => isMine.value || (!!player.value && canEditTeam(pl
 
 function onSaved(updated) {
   player.value = { ...player.value, ...updated } // the profile PATCH has no `briefing`: keep it
+}
+
+const addingVideo = ref(false)
+const videoError = ref('')
+const addVideoButton = ref(null)
+const addVideoLabel = computed(() => (isMine.value ? 'הוספת סרטון לעמוד שלי' : 'הוספת סרטון לשחקן'))
+
+async function removeVideo(video) {
+  videoError.value = ''
+  try {
+    await apiFetch(`/players/${player.value.id}/videos/${video.id}`, { method: 'DELETE' })
+    onSaved({ videos: player.value.videos.filter((v) => v.id !== video.id) })
+  } catch {
+    videoError.value = 'שגיאה במחיקת הסרטון, נסו שוב'
+  }
+}
+
+async function closeVideoForm() {
+  addingVideo.value = false
+  await nextTick()
+  addVideoButton.value?.focus()
 }
 
 async function closeEditor() {
@@ -47,7 +69,7 @@ const average = computed(() => (totalPoints.value / scoring.value.length).toFixe
 const taggedVideos = ref([])
 // Personal videos first; the key prefix keeps personal and team ids apart.
 const videos = computed(() => [
-  ...(player.value?.videos ?? []).map((v) => ({ ...v, key: 'p' + v.id })),
+  ...(player.value?.videos ?? []).map((v) => ({ ...v, key: 'p' + v.id, own: true })),
   ...taggedVideos.value.map((v) => ({ ...v, key: 't' + v.id })),
 ])
 
@@ -222,13 +244,58 @@ watch(() => route.params.id, load, { immediate: true })
         <VideoClips :clips="player.highlights" />
       </section>
       <section v-if="videos.length || canEdit" class="space-y-2">
-        <h2 class="section-title">סרטונים</h2>
+        <div class="section-header flex-wrap">
+          <h2 class="section-title">סרטונים</h2>
+          <button
+            v-if="canEdit && videos.length"
+            ref="addVideoButton"
+            type="button"
+            class="btn-secondary"
+            :aria-expanded="addingVideo"
+            aria-controls="player-video-form"
+            @click="addingVideo = !addingVideo"
+          >
+            {{ addVideoLabel }}
+          </button>
+        </div>
+        <p v-if="videoError" class="error-text" role="alert">{{ videoError }}</p>
+        <PlayerVideosEditor
+          v-if="canEdit && addingVideo"
+          id="player-video-form"
+          class="card max-w-xl"
+          :player="player"
+          @change="(videos) => onSaved({ videos })"
+          @close="closeVideoForm"
+        />
         <ul v-if="videos.length" class="grid gap-6 sm:grid-cols-2">
-          <li v-for="video in videos" :key="video.key"><VideoCard :video="video" /></li>
+          <li v-for="video in videos" :key="video.key">
+            <VideoCard :video="video" />
+            <div v-if="canEdit" class="mt-1 flex justify-end">
+              <button
+                v-if="video.own"
+                type="button"
+                class="btn-danger-ghost"
+                :aria-label="`הסרת סרטון — ${video.title}`"
+                @click="removeVideo(video)"
+              >
+                הסרה
+              </button>
+              <span v-else class="badge-muted">מקושר מסרטוני הקבוצה</span>
+            </div>
+          </li>
         </ul>
         <div v-else class="empty-state space-y-3">
           <p>{{ isMine ? 'עדיין אין סרטונים בפרופיל שלך.' : 'עדיין אין סרטונים לשחקן.' }}</p>
-          <button v-if="!editing" type="button" class="btn-primary" aria-controls="profile-form" @click="editing = true">הוספת סרטון</button>
+          <button
+            v-if="!addingVideo"
+            ref="addVideoButton"
+            type="button"
+            class="btn-primary"
+            aria-controls="player-video-form"
+            @click="addingVideo = true"
+          >
+            {{ addVideoLabel }}
+          </button>
         </div>
       </section>
       <nav v-if="neighbours.prev || neighbours.next" aria-label="ניווט בין שחקני הקבוצה" class="card flex items-center justify-between gap-4">

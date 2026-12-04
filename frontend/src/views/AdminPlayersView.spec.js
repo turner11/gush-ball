@@ -81,6 +81,20 @@ describe('AdminPlayersView', () => {
     expect(wrapper.text()).toContain('עריכת שחקן')
   })
 
+  it('the edit form has no video editor (#717)', async () => {
+    mockFetch({
+      'GET /api/teams': () => jsonRes(TEAMS),
+      'GET /api/teams/1/players': () => jsonRes(PLAYERS),
+    })
+    router.push('/1/admin/players?edit=10')
+    await router.isReady()
+    const { default: AdminPlayersView } = await import('./AdminPlayersView.vue')
+    const wrapper = mount(AdminPlayersView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('#player-name').exists()).toBe(true)
+    expect(wrapper.find('#player-video-title').exists()).toBe(false)
+  })
+
   it('?edit=<id> still opens the player when the team is switched after mount', async () => {
     localStorage.setItem('gush-ball:selected-team-id', '2')
     mockFetch({
