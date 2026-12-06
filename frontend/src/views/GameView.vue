@@ -16,6 +16,8 @@ import GameStatsEditor from '../components/GameStatsEditor.vue'
 import GameStatsRowsEditor from '../components/GameStatsRowsEditor.vue'
 import GameStatsLink from '../components/GameStatsLink.vue'
 import { canEditTeam, previewMode, teamMember } from '../composables/useAuth'
+import GameHighlightCaption from '../components/GameHighlightCaption.vue'
+import GameVideoAddForm from '../components/GameVideoAddForm.vue'
 import GameVideoUrlsEditor from '../components/GameVideoUrlsEditor.vue'
 import { useInlineEditor } from '../composables/useInlineEditor'
 import { useSelectedTeam } from '../composables/useSelectedTeam'
@@ -39,6 +41,7 @@ const { editing: editingScorers, toggleEl: scorersToggle, toggle: toggleScorers 
 // A team coach (#670) may open the video studio; the server says who may, the admin preview hides it like canEditTeam.
 const canEditBriefing = computed(() => !!game.value?.can_edit_briefing && !previewMode.value)
 const { editing: editingFootage, toggleEl: footageToggle, toggle: toggleFootage } = useInlineEditor(canEditBriefing)
+const { editing: addingVideo, toggleEl: addVideoToggle, toggle: toggleAddVideo } = useInlineEditor(canEditBriefing)
 const { editing: editingMedia, toggleEl: mediaToggle, toggle: toggleMedia } = useInlineEditor(canEdit)
 const { editing: editingStats, toggleEl: statsToggle, toggle: toggleStats } = useInlineEditor(canEdit)
 const hasMedia = computed(() => !!game.value?.images?.length)
@@ -55,6 +58,7 @@ function onStatsChange(e) {
 const saved = ref(null) // 'scorers' | 'footage' | 'media' | 'stats' | 'stats-removed': which save to confirm (the editor unmounts on save)
 watch(editingScorers, (open) => open && (saved.value = null))
 watch(editingFootage, (open) => open && (saved.value = null))
+watch(addingVideo, (open) => open && (saved.value = null))
 watch(editingMedia, (open) => open && (saved.value = null))
 watch(editingStats, (open) => open && (saved.value = null))
 
@@ -103,6 +107,32 @@ function onFootageSaved(list) {
   game.value.video_urls = list
   saved.value = 'footage'
   toggleFootage()
+}
+
+const HIGHLIGHT_MESSAGES = {
+  'highlight-added': 'ההיילייט נוסף',
+  'footage-added': 'הסרטון נוסף לצילומי המשחק',
+  'highlight-saved': 'הכיתוב נשמר',
+  'highlight-removed': 'ההיילייט הוסר',
+}
+function onHighlightAdded(clip) {
+  game.value.highlights = [...(game.value.highlights ?? []), clip]
+  saved.value = 'highlight-added'
+  toggleAddVideo()
+}
+function onVideoFootageAdded(list) {
+  game.value.video_urls = list
+  saved.value = 'footage-added'
+  toggleAddVideo()
+}
+function onHighlightUpdated(clip) {
+  game.value.highlights = game.value.highlights.map((c) => (c.id === clip.id ? clip : c))
+  saved.value = 'highlight-saved'
+}
+function onHighlightRemoved(id) {
+  game.value.highlights = game.value.highlights.filter((c) => c.id !== id)
+  saved.value = 'highlight-removed'
+  addVideoToggle.value?.focus() // the removed clip's button is gone; don't drop focus to <body>
 }
 
 function onMediaSaved(media) {
@@ -217,12 +247,48 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
       <PostCard v-for="post in gamePosts" :key="post.id" :post="post" />
     </section>
 
-    <section v-if="game.highlights?.length" class="card space-y-3">
+    <section v-if="game.highlights?.length || canEditBriefing" class="card space-y-3">
       <div class="section-header flex-wrap">
         <h2 class="section-title">היילייטס</h2>
-        <span class="badge badge-muted">{{ game.highlights.length }}</span>
+        <span class="badge badge-muted">{{ game.highlights?.length ?? 0 }}</span>
+        <p aria-live="polite" data-test="highlights-saved" class="ms-auto text-sm text-muted">{{ HIGHLIGHT_MESSAGES[saved] ?? '' }}</p>
+        <button
+          v-if="canEditBriefing"
+          ref="addVideoToggle"
+          type="button"
+          class="btn-secondary"
+          aria-controls="game-video-add"
+          :aria-expanded="addingVideo"
+          @click="toggleAddVideo"
+        >
+          הוספת סרטון
+        </button>
       </div>
-      <VideoClips :clips="game.highlights" />
+      <GameVideoAddForm
+        v-if="addingVideo"
+        id="game-video-add"
+        :team-id="game.team_id"
+        :game-id="game.id"
+        :video-urls="game.video_urls ?? []"
+        :studio-route="studioRoute"
+        @highlight="onHighlightAdded"
+        @footage="onVideoFootageAdded"
+        @cancel="toggleAddVideo"
+      />
+      <VideoClips v-if="game.highlights?.length" :clips="game.highlights">
+        <template v-if="canEditBriefing" #note="{ clip }">
+          <GameHighlightCaption
+            :key="clip.id"
+            :clip="clip"
+            :number="game.highlights.indexOf(clip) + 1"
+            :team-id="game.team_id"
+            :studio-route="studioRoute"
+            @updated="onHighlightUpdated"
+            @removed="onHighlightRemoved"
+          />
+        </template>
+      </VideoClips>
+      <p v-else class="empty-state">עדיין אין היילייטס – הוסיפו סרטון</p>
     </section>
 
     <section v-if="game.scorers?.length || canEdit" class="card space-y-3">

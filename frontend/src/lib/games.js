@@ -1,5 +1,6 @@
 import { formatGameDate } from './format'
 import { clipUrl } from './clips'
+import { youtubeId } from './youtube'
 
 // Comparator: earliest game first.
 export const byDate = (a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)
@@ -101,3 +102,6 @@ export function teamMedia(teamVideos, teamImages, games) {
     images: newestFirst([...teamImages, ...fromGames('images')]),
   }
 }
+
+// Footage list plus one more video; the very same array when that YouTube video is already listed.
+export const appendFootage = (urls, url) => (urls.some((u) => youtubeId(u) === youtubeId(url)) ? urls : [...urls, url])

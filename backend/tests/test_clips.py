@@ -34,6 +34,18 @@ def test_editor_creates_lists_updates_and_deletes_clip(admin_client: TestClient,
     assert game.is_manually_overridden is False
 
 
+def test_patch_with_partial_body_changes_only_sent_fields(admin_client: TestClient, db_session: Session) -> None:
+    team = _make_team(db_session)
+    game = _make_game(db_session, team)
+    base = f"/teams/{team.id}/clips"
+    clip = admin_client.post(base, json=_body(game.id, section="Q1", is_highlight=True, in_game_briefing=True)).json()
+
+    noted = admin_client.patch(f"{base}/{clip['id']}", json={"note": "מהפינה"}).json()
+    assert (noted["note"], noted["is_highlight"], noted["in_game_briefing"], noted["section"]) == ("מהפינה", True, True, "Q1")
+    off = admin_client.patch(f"{base}/{clip['id']}", json={"is_highlight": False}).json()
+    assert (off["is_highlight"], off["in_game_briefing"], off["note"], off["section"]) == (False, True, "מהפינה", "Q1")
+
+
 @pytest.mark.parametrize(
     ("who", "expected"),
     [("coach", 201), ("admin:own", 201), ("member:own", 403), ("linked", 403), ("admin:other", 403), ("anonymous", 401)],

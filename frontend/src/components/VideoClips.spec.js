@@ -39,4 +39,20 @@ describe('VideoClips', () => {
     expect(wrapper.find('iframe').exists()).toBe(false)
     expect(wrapper.get('a').attributes('href')).toBe('https://vimeo.com/1')
   })
+
+  it('the note slot replaces each clip\'s note and gets the clip', () => {
+    const wrapper = mount(VideoClips, {
+      props: {
+        clips: [
+          clip({ id: 1, section: 'x', source_url: yt('a'), note: 'one' }),
+          clip({ id: 2, section: 'y', source_url: yt('b') }),
+          clip({ id: 3, section: 'y', source_url: yt('c') }),
+          clip({ id: 4, section: 'y', note: 'text' }),
+        ],
+      },
+      slots: { note: '<template #note="{ clip }"><b class="slot">{{ clip.id }}</b></template>' },
+    })
+    expect(wrapper.findAll('b.slot').map((b) => b.text())).toEqual(['1', '2', '3', '4'])
+    expect(wrapper.find('p.whitespace-pre-line').exists()).toBe(false)
+  })
 })

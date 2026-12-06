@@ -31,6 +31,7 @@ function respond(game = GAME) {
       return clips
     }
     if (path === '/teams/1/clips' && opts.method === 'POST') return { id: ++created, ...opts.body }
+    if (opts.method === 'PUT') return opts.body
     if (opts.method === 'PATCH' || opts.method === 'DELETE') return null
     throw new Error(`Unhandled ${path}`)
   })
@@ -362,6 +363,43 @@ describe('VideoStudioView', () => {
     await flushPromises()
     expect(calls('POST')).toHaveLength(2)
     expect(wrapper.findAll('ol button')).toHaveLength(1)
+  })
+
+  describe('entry points from the game page (#716)', () => {
+    const NEW = 'https://youtu.be/bbbbbbbbbbb'
+    const paste = async (url) => {
+      await wrapper.get('#studio-url').setValue(url)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+
+    it('?clip=<id> selects that clip', async () => {
+      respond()
+      clips.push(stored(1, SRC), stored(2, SRC))
+      wrapper = await mountStudio('/team_a/games/5/studio?clip=1')
+      await press('KeyH', 'h')
+      expect(calls('PATCH')[0][0]).toBe('/teams/1/clips/1')
+    })
+
+    it('pasting a new YouTube link in a game studio saves it to the footage list', async () => {
+      respond()
+      wrapper = await mountStudio()
+      await paste(NEW)
+      expect(calls('PUT')[0]).toEqual(['/teams/1/games/5/video-urls', { method: 'PUT', body: [SRC, NEW] }])
+      expect(wrapper.text()).toContain('סרטון 2')
+    })
+
+    it('pasting a listed link, or in the team studio, sends no PUT', async () => {
+      respond()
+      wrapper = await mountStudio()
+      await paste(SRC)
+      expect(calls('PUT')).toHaveLength(0)
+      wrapper.unmount()
+      respond()
+      wrapper = await mountStudio('/team_a/studio')
+      await paste(NEW)
+      expect(calls('PUT')).toHaveLength(0)
+    })
   })
 
   describe('team studio (#683)', () => {
