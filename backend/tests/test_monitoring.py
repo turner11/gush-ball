@@ -26,6 +26,8 @@ def test_init_sentry_sends_no_pii(monkeypatch: pytest.MonkeyPatch) -> None:
     assert kwargs["max_request_body_size"] == "never"
     assert kwargs["data_collection"] == {
         "user_info": False,
+        "http_headers": {"request": {"mode": "denylist", "terms": ["forwarded", "real-ip"]}},
+        "http_bodies": [],
         "cookies": {"mode": "off"},
         "url_query_params": {"mode": "off"},
         "stack_frame_variables": False,

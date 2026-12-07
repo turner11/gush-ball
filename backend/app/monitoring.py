@@ -15,7 +15,10 @@ def init_sentry() -> None:
         # The default "medium" sends JSON bodies (signup email, passwords) even without PII.
         max_request_body_size="never",
         data_collection={
-            "user_info": False,  # no client IP
+            "user_info": False,  # no user id/email/username; the IP-carrying headers are handled by http_headers
+            # Coolify/Caddy set both; 3.x no longer filters them when PII is off.
+            "http_headers": {"request": {"mode": "denylist", "terms": ["forwarded", "real-ip"]}},
+            "http_bodies": [],  # 3.x-native body opt-out, alongside max_request_body_size
             "cookies": {"mode": "off"},
             # /auth/google/callback carries the OAuth code; also keeps it out of span attributes.
             "url_query_params": {"mode": "off"},
