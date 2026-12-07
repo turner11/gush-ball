@@ -421,7 +421,7 @@ describe('GameView', () => {
     })
 
     it('added footage updates the full-game section and is announced', async () => {
-      mockFetch(ok(EDITOR))
+      mockFetch(ok({ ...EDITOR }))
       await memberUser(MEMBER)
       const { wrapper } = await mountAt(true)
       await addButtons(wrapper)[0].trigger('click')

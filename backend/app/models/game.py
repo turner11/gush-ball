@@ -88,7 +88,7 @@ class Game(Base):
     # Admin content, not scrape fields: editing them never flags an override.
     # ponytail: whole-list JSON like Club.about_images (#451); tables only if items need ids or tagging.
     images: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
-    # Full-game footage (#681): YouTube URLs the studio (#682) cuts from; team writers + coach only, never public.
+    # Full-game footage (#681): YouTube URLs the studio (#682) cuts from; public on the game page (#722); team writers + coach edit it.
     video_urls: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     # ORM cascade too: delete_game uses db.delete and SQLite tests don't enforce FKs.
     lineup_snapshots: Mapped[list["LineupSnapshot"]] = relationship(cascade="all, delete-orphan")

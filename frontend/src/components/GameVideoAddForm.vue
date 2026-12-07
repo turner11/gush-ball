@@ -66,7 +66,7 @@ async function onSubmit() {
       </label>
       <label class="flex min-h-11 items-center gap-2">
         <input v-model="kind" type="radio" name="game-video-kind" value="footage" class="size-5" />
-        המשחק המלא – לעריכה בסטודיו
+        המשחק המלא – יוצג בעמוד המשחק
       </label>
     </fieldset>
     <div v-if="kind === 'highlight'">
