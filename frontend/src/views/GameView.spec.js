@@ -14,6 +14,7 @@ const GAME = {
   opponent_score: 70,
   description: 'משחק גמר מרגש',
   scorers: [],
+  video_urls: [],
   images: [],
   opponent: { id: 6, name: 'הפועל עבר', logo_url: null, source_url: null, address: 'רחוב הספורט 1, חיפה' },
 }
@@ -340,7 +341,7 @@ describe('GameView', () => {
       mockFetch(ok({ ...GAME, video_urls: [URL] }))
       const { wrapper } = await mountAt(true)
       expect(h2s(wrapper)).toContain('המשחק המלא')
-      expect(wrapper.find('iframe[src*="abcdefghijk"]').exists()).toBe(true)
+      expect(wrapper.get('iframe[src*="abcdefghijk"]').attributes('title')).toBe('המשחק המלא')
       expect(toggle(wrapper, 'עריכת צילומים')).toBeUndefined()
     })
 
@@ -370,7 +371,7 @@ describe('GameView', () => {
       await wrapper.find('#game-footage-editor').trigger('submit')
       await flushPromises()
       expect(wrapper.findAll('iframe')).toHaveLength(2)
-      expect(wrapper.find('iframe[src*="lmnopqrstuv"]').exists()).toBe(true)
+      expect(wrapper.get('iframe[src*="lmnopqrstuv"]').attributes('title')).toBe('המשחק המלא – חלק 2')
       expect(wrapper.get('[data-test="footage-saved"]').text()).toBe('הצילומים נשמרו')
     })
   })
