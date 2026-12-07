@@ -1,6 +1,8 @@
+import { reactive } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { teamMedia } from '../lib/games.js'
 import HomeSlideshow from './HomeSlideshow.vue'
 
 const img = (id, extra = {}) => ({ id, title: `t${id}`, url: `/i${id}.jpg`, hidden_from_home: false, ...extra })
@@ -96,5 +98,17 @@ describe('HomeSlideshow', () => {
     expect(w.get('dialog').attributes('open')).toBeDefined()
     expect(w.get('dialog img').attributes('src')).toBe(srcs(w)[0])
     expect(w.find('a[target=_blank]').exists()).toBe(false)
+  })
+
+  it('every tile opens its own image when team images are reactive and game images plain (teamMedia shape)', async () => {
+    const teamImages = reactive([img(2, { created_at: '2026-05-01T00:00:00Z' }), img(1, { created_at: '2026-04-01T00:00:00Z' })])
+    const games = [{ id: 7, scheduled_at: '2026-05-02T00:00:00Z', images: [{ url: '/g0.jpg', title: 'g' }, { url: '/g1.jpg', title: 'g' }] }]
+    const w = mountIt([...teamMedia([], teamImages, games).images])
+    const tiles = w.findAll('button[aria-label^="הגדלת"]')
+    expect(tiles).toHaveLength(4)
+    for (const [k, tile] of tiles.entries()) {
+      await tile.trigger('click')
+      expect(w.get('dialog img').attributes('src')).toBe(srcs(w)[k])
+    }
   })
 })

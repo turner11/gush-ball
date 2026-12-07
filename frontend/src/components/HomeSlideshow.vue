@@ -87,7 +87,7 @@ onBeforeUnmount(() => clearInterval(timer))
         type="button"
         class="aspect-square cursor-zoom-in overflow-hidden rounded-xl bg-sunken image-pop"
         :aria-label="`הגדלת תמונה: ${altOf(image)}`"
-        @click="lightbox.open(pool.indexOf(image), $event)"
+        @click="lightbox.open(pool.findIndex((i) => i.id === image.id), $event)"
       >
         <Transition name="flash">
           <img :key="image.id" :src="image.url" :alt="altOf(image)" loading="lazy" class="absolute inset-0 size-full object-cover" />
