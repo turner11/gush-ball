@@ -986,7 +986,7 @@ def test_coach_of_team_edits_game_briefing_only(
     for name in ("away", "plain"):  # coach of another team, plain teammate
         assert client.post("/auth/login", json={"username": name, "password": "password123"}).status_code == 200
         assert client.get(url).json()["can_edit_briefing"] is False
-        assert client.get(url).json()["video_urls"] is None
+        assert client.get(url).json()["video_urls"] == []
         assert client.put(f"{url}/video-urls", json=[]).status_code == 403
         client.post("/auth/logout")
 
@@ -1013,12 +1013,9 @@ def test_team_admin_sees_can_edit_briefing(client: TestClient, db_session: Sessi
 FOOTAGE = ["https://www.youtube.com/watch?v=abcdefghijk", "https://youtu.be/lmnopqrstuv"]
 
 
-@pytest.mark.parametrize(
-    ("who", "sees"),
-    [("anonymous", False), ("member:own", False), ("admin:club", True), ("full admin", True)],
-)
-def test_get_game_video_urls_visibility(
-    client: TestClient, db_session: Session, own_team: Team, other_team: Team, who: str, sees: bool
+@pytest.mark.parametrize("who", ["anonymous", "member:own", "admin:club", "full admin"])
+def test_get_game_video_urls_public(
+    client: TestClient, db_session: Session, own_team: Team, other_team: Team, who: str
 ) -> None:
     from tests.test_lineups import _login_as
 
@@ -1029,7 +1026,7 @@ def test_get_game_video_urls_visibility(
     _login_as(client, db_session, who, own_team, other_team)
 
     detail = client.get(f"/teams/{own_team.id}/games/{game.id}").json()
-    assert detail["video_urls"] == (FOOTAGE if sees else None)
+    assert detail["video_urls"] == FOOTAGE
     assert all("video_urls" not in g for g in client.get(f"/teams/{own_team.id}/games").json())
     assert all("video_urls" not in g for g in client.get("/games", params={"from": "2025-12-31", "to": "2026-01-02"}).json())
 

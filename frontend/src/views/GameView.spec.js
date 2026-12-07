@@ -304,7 +304,7 @@ describe('GameView', () => {
     expect(wrapper.text()).toContain('הפועל עבר')
   })
 
-  it('orders the sections: about, posts, highlights, scorers, stats, averages, briefing, media (#673)', async () => {
+  it('orders the sections: about, posts, highlights, full game, scorers, stats, averages, briefing, media (#673, #722)', async () => {
     mockFetch(ok({
       ...GAME,
       highlights: [clip({ section: 'שלשה', note: 'הערה' })],
@@ -317,35 +317,46 @@ describe('GameView', () => {
     await memberUser(ADMIN)
     const { wrapper } = await mountAt(true)
     expect(wrapper.findAll('h2').map((h) => h.text())).toEqual([
-      'על המשחק', 'עדכונים', 'היילייטס', 'קלעים', 'סטטיסטיקת חמישיות', 'ממוצעי נקודות', 'תדריך וידאו', 'צילומי המשחק', 'מדיה',
+      'על המשחק', 'עדכונים', 'היילייטס', 'המשחק המלא', 'קלעים', 'סטטיסטיקת חמישיות', 'ממוצעי נקודות', 'תדריך וידאו', 'מדיה',
     ])
     expect(wrapper.get('#game-posts-title').classes()).toContain('sr-only')
   })
 
-  describe('full-game footage (#681)', () => {
+  describe('full-game footage (#722)', () => {
     const URL = 'https://www.youtube.com/watch?v=abcdefghijk'
     const toggle = (w, label) => w.findAll('button').find((b) => b.text() === label)
+    const h2s = (w) => w.findAll('h2').map((h) => h.text())
 
-    it('an editor sees the footage card with links and the edit button', async () => {
+    it('an editor sees the full game embedded and the edit button', async () => {
       mockFetch(ok({ ...GAME, video_urls: [URL], can_edit_briefing: true }))
       await memberUser(MEMBER)
       const { wrapper } = await mountAt(true)
-      expect(wrapper.findAll('h2').map((h) => h.text())).toContain('צילומי המשחק')
-      expect(wrapper.find(`a[href="${URL}"]`).exists()).toBe(true)
+      expect(h2s(wrapper)).toContain('המשחק המלא')
+      expect(wrapper.find('iframe[src*="abcdefghijk"]').exists()).toBe(true)
       expect(toggle(wrapper, 'עריכת צילומים')).toBeTruthy()
     })
 
-    it('a member without video_urls, and an editor in preview, see no footage card', async () => {
-      mockFetch(ok({ ...GAME, video_urls: null }))
-      await memberUser(MEMBER)
+    it('an anonymous fan sees the full game when there is footage, with no edit button', async () => {
+      mockFetch(ok({ ...GAME, video_urls: [URL] }))
+      const { wrapper } = await mountAt(true)
+      expect(h2s(wrapper)).toContain('המשחק המלא')
+      expect(wrapper.find('iframe[src*="abcdefghijk"]').exists()).toBe(true)
+      expect(toggle(wrapper, 'עריכת צילומים')).toBeUndefined()
+    })
+
+    it('a fan sees no section without footage; an editor in preview sees the video but no edit button', async () => {
+      mockFetch(ok({ ...GAME, video_urls: [] }))
       const plain = await mountAt(true)
-      expect(plain.wrapper.text()).not.toContain('צילומי המשחק')
+      expect(plain.wrapper.text()).not.toContain('המשחק המלא')
       plain.wrapper.unmount()
 
       mockFetch(ok({ ...GAME, video_urls: [URL], can_edit_briefing: true }))
+      await memberUser(MEMBER)
       ;(await import('../composables/useAuth')).previewMode.value = 'member'
       const preview = await mountAt(true)
-      expect(preview.wrapper.text()).not.toContain('צילומי המשחק')
+      expect(h2s(preview.wrapper)).toContain('המשחק המלא')
+      expect(preview.wrapper.find('iframe').exists()).toBe(true)
+      expect(toggle(preview.wrapper, 'עריכת צילומים')).toBeUndefined()
     })
 
     it('saving updates the list and shows the saved note', async () => {
@@ -358,7 +369,8 @@ describe('GameView', () => {
       await toggle(wrapper, 'עריכת צילומים').trigger('click')
       await wrapper.find('#game-footage-editor').trigger('submit')
       await flushPromises()
-      expect(wrapper.find(`a[href="${second}"]`).exists()).toBe(true)
+      expect(wrapper.findAll('iframe')).toHaveLength(2)
+      expect(wrapper.find('iframe[src*="lmnopqrstuv"]').exists()).toBe(true)
       expect(wrapper.get('[data-test="footage-saved"]').text()).toBe('הצילומים נשמרו')
     })
   })
@@ -408,15 +420,15 @@ describe('GameView', () => {
       expect(wrapper.findComponent({ name: 'GameVideoAddForm' }).exists()).toBe(false)
     })
 
-    it('added footage updates the footage card and is announced', async () => {
-      mockFetch(ok(EDITOR))
+    it('added footage updates the full-game section and is announced', async () => {
+      mockFetch(ok({ ...EDITOR }))
       await memberUser(MEMBER)
       const { wrapper } = await mountAt(true)
       await addButtons(wrapper)[0].trigger('click')
       wrapper.findComponent({ name: 'GameVideoAddForm' }).vm.$emit('footage', ['https://youtu.be/bbbbbbbbbbb'])
       await flushPromises()
-      expect(wrapper.text()).toContain('https://youtu.be/bbbbbbbbbbb')
-      expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('הסרטון נוסף לצילומי המשחק')
+      expect(wrapper.find('iframe[src*="bbbbbbbbbbb"]').exists()).toBe(true)
+      expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('הסרטון נוסף למשחק המלא')
     })
 
     it('a removed highlight leaves the list', async () => {

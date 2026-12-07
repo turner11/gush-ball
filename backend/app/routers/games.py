@@ -137,7 +137,7 @@ class GameDetailRead(GameRead):
     scorers: list[ScorerOut] = []
     briefing: list[ClipRead] | None = None  # None = caller is not a team member; never on list payloads
     can_edit_briefing: bool = False  # team writers and the team's coaches (#670)
-    video_urls: list[str] | None = None  # None = caller can't edit briefings (#681); never on list payloads
+    video_urls: list[str] = []  # public full-game footage (#722); never on list payloads
 
 
 def _scorer_out(s: GameScorer) -> ScorerOut:
@@ -261,7 +261,7 @@ def get_game(team_id: int, game_id: int, db: DbSession, user: OptionalUser) -> G
         scorers=_scorers(game),
         briefing=game.briefing if can_view_team_private(db, user, team_id) else None,
         can_edit_briefing=can_brief,
-        video_urls=game.video_urls if can_brief else None,
+        video_urls=game.video_urls,
     )
 
 

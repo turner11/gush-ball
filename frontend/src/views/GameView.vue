@@ -7,6 +7,7 @@ import ImageGallery from '../components/ImageGallery.vue'
 import LoadError from '../components/LoadError.vue'
 import PostCard from '../components/PostCard.vue'
 import AppIcon from '../components/AppIcon.vue'
+import VideoCard from '../components/VideoCard.vue'
 import VideoClips from '../components/VideoClips.vue'
 import GameMediaEditor from '../components/GameMediaEditor.vue'
 import GameLocationLinks from '../components/GameLocationLinks.vue'
@@ -111,7 +112,7 @@ function onFootageSaved(list) {
 
 const HIGHLIGHT_MESSAGES = {
   'highlight-added': 'ההיילייט נוסף',
-  'footage-added': 'הסרטון נוסף לצילומי המשחק',
+  'footage-added': 'הסרטון נוסף למשחק המלא',
   'highlight-saved': 'הכיתוב נשמר',
   'highlight-removed': 'ההיילייט הוסר',
 }
@@ -291,6 +292,38 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
       <p v-else class="empty-state">עדיין אין היילייטס – הוסיפו סרטון</p>
     </section>
 
+    <section v-if="game.video_urls?.length || canEditBriefing" class="card space-y-3">
+      <div class="section-header flex-wrap">
+        <h2 class="section-title">המשחק המלא</h2>
+        <span class="badge badge-muted">{{ game.video_urls?.length ?? 0 }}</span>
+        <p aria-live="polite" data-test="footage-saved" class="ms-auto text-sm text-muted">{{ saved === 'footage' ? 'הצילומים נשמרו' : '' }}</p>
+        <button
+          v-if="canEditBriefing"
+          ref="footageToggle"
+          type="button"
+          class="btn-secondary"
+          aria-controls="game-footage-editor"
+          :aria-expanded="editingFootage"
+          @click="toggleFootage"
+        >
+          {{ editingFootage ? 'סיום עריכה' : 'עריכת צילומים' }}
+        </button>
+      </div>
+      <GameVideoUrlsEditor
+        v-if="editingFootage"
+        id="game-footage-editor"
+        :endpoint="`/teams/${game.team_id}/games/${game.id}/video-urls`"
+        :urls="game.video_urls"
+        @saved="onFootageSaved"
+      />
+      <ol v-else-if="game.video_urls?.length" class="space-y-6">
+        <li v-for="(url, i) in game.video_urls" :key="url + i">
+          <VideoCard :video="{ url, title: `סרטון ${i + 1}` }" :level="3" :show-title="game.video_urls.length > 1" />
+        </li>
+      </ol>
+      <p v-else class="empty-state">עדיין לא נוסף המשחק המלא.</p>
+    </section>
+
     <section v-if="game.scorers?.length || canEdit" class="card space-y-3">
       <div class="section-header flex-wrap">
         <h2 class="section-title">קלעים</h2>
@@ -362,41 +395,6 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         <VideoClips v-else :clips="game.briefing" />
       </div>
     </details>
-
-    <section v-if="game.video_urls && canEditBriefing" class="card space-y-3">
-      <div class="section-header flex-wrap">
-        <h2 class="section-title">צילומי המשחק</h2>
-        <span class="badge badge-muted">{{ game.video_urls.length }}</span>
-        <p aria-live="polite" data-test="footage-saved" class="ms-auto text-sm text-muted">{{ saved === 'footage' ? 'הצילומים נשמרו' : '' }}</p>
-        <button
-          ref="footageToggle"
-          type="button"
-          class="btn-secondary"
-          aria-controls="game-footage-editor"
-          :aria-expanded="editingFootage"
-          @click="toggleFootage"
-        >
-          {{ editingFootage ? 'סיום עריכה' : 'עריכת צילומים' }}
-        </button>
-      </div>
-      <p class="text-sm text-muted">סרטוני משחק מלאים מ-YouTube לחיתוך קטעים. גלוי רק למאמנים ולמנהלי הקבוצה.</p>
-      <GameVideoUrlsEditor
-        v-if="editingFootage"
-        id="game-footage-editor"
-        :endpoint="`/teams/${game.team_id}/games/${game.id}/video-urls`"
-        :urls="game.video_urls"
-        @saved="onFootageSaved"
-      />
-      <ul v-else-if="game.video_urls.length" class="space-y-1">
-        <li v-for="(url, i) in game.video_urls" :key="url + i" class="min-w-0">
-          <a :href="url" target="_blank" rel="noopener" class="flex min-h-11 min-w-0 items-center gap-2 text-sm text-muted hover:text-ink">
-            <span class="shrink-0">סרטון {{ i + 1 }}</span>
-            <span dir="ltr" class="truncate">{{ url }}</span>
-          </a>
-        </li>
-      </ul>
-      <p v-else class="empty-state">עדיין לא נוספו צילומי משחק.</p>
-    </section>
 
     <section v-if="hasMedia || canEdit" class="card space-y-3">
       <div class="section-header flex-wrap">
