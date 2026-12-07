@@ -270,7 +270,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         id="game-video-add"
         :team-id="game.team_id"
         :game-id="game.id"
-        :video-urls="game.video_urls ?? []"
+        :video-urls="game.video_urls"
         :studio-route="studioRoute"
         @highlight="onHighlightAdded"
         @footage="onVideoFootageAdded"
@@ -292,10 +292,10 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
       <p v-else class="empty-state">עדיין אין היילייטס – הוסיפו סרטון</p>
     </section>
 
-    <section v-if="game.video_urls?.length || canEditBriefing" class="card space-y-3">
+    <section v-if="game.video_urls.length || canEditBriefing" class="card space-y-3">
       <div class="section-header flex-wrap">
         <h2 class="section-title">המשחק המלא</h2>
-        <span class="badge badge-muted">{{ game.video_urls?.length ?? 0 }}</span>
+        <span class="badge badge-muted">{{ game.video_urls.length }}</span>
         <p aria-live="polite" data-test="footage-saved" class="ms-auto text-sm text-muted">{{ saved === 'footage' ? 'הצילומים נשמרו' : '' }}</p>
         <button
           v-if="canEditBriefing"
@@ -316,9 +316,9 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         :urls="game.video_urls"
         @saved="onFootageSaved"
       />
-      <ol v-else-if="game.video_urls?.length" class="space-y-6">
+      <ol v-else-if="game.video_urls.length" class="space-y-6">
         <li v-for="(url, i) in game.video_urls" :key="url + i">
-          <VideoCard :video="{ url, title: `סרטון ${i + 1}` }" :level="3" :show-title="game.video_urls.length > 1" />
+          <VideoCard :video="{ url, title: game.video_urls.length > 1 ? `המשחק המלא – חלק ${i + 1}` : 'המשחק המלא' }" :level="3" :show-title="game.video_urls.length > 1" />
         </li>
       </ol>
       <p v-else class="empty-state">עדיין לא נוסף המשחק המלא.</p>

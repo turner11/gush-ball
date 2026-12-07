@@ -99,7 +99,7 @@ async function load() {
     if (wanted) select(wanted)
     activeUrl.value = youtubeId(wanted?.source_url)
       ? wanted.source_url
-      : (loadedGame?.video_urls?.[0] ?? (youtubeId(selected.value?.source_url) ? selected.value.source_url : ''))
+      : (loadedGame?.video_urls[0] ?? (youtubeId(selected.value?.source_url) ? selected.value.source_url : ''))
   } catch (e) {
     if (id !== selectedTeamId.value) return
     team.value = game.value = null
@@ -147,7 +147,7 @@ async function saveFootage(url) {
   try {
     game.value.video_urls = await apiFetch(`/teams/${selectedTeamId.value}/games/${game.value.id}/video-urls`, { method: 'PUT', body: list })
   } catch {
-    status.value = 'הסרטון לא נשמר בצילומי המשחק'
+    status.value = 'הסרטון לא נשמר ב"המשחק המלא"'
   }
 }
 const rate = ref(1) // the player's playback rate, as it reports it
@@ -179,7 +179,7 @@ const clearJersey = () => (jerseyBuffer.value = jerseyError.value = '')
 
 const sourceLabel = (clip) => {
   if (!clip.source_url) return 'הערה'
-  const i = game.value?.video_urls?.indexOf(clip.source_url) ?? -1
+  const i = game.value?.video_urls.indexOf(clip.source_url) ?? -1
   return i >= 0 ? `סרטון ${i + 1}` : 'קישור'
 }
 const range = (clip) => `${ts(clip.start)}–${ts(clip.end)}`
@@ -375,7 +375,7 @@ onBeforeUnmount(() => clearTimeout(toastTimer))
         <h1 class="page-title">{{ game ? `סטודיו · נגד ${game.opponent.name}` : 'סטודיו וידאו' }}</h1>
       </div>
       <div class="flex min-w-0 flex-wrap items-start gap-3 lg:max-w-xl lg:grow">
-        <div v-if="game?.video_urls?.length" class="segmented flex-wrap" role="group" aria-label="סרטון משחק">
+        <div v-if="game?.video_urls.length" class="segmented flex-wrap" role="group" aria-label="סרטון משחק">
           <button
             v-for="(url, i) in game.video_urls"
             :key="url"
