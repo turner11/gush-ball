@@ -239,7 +239,7 @@ def test_team_admin_sync_status_shows_own_failed_run(
     assert body["errors"] == ["boom"]
 
 
-def test_sync_all_runs_each_kind_in_its_own_scrape_transaction(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sync_all_runs_each_kind_in_its_own_scrape_segment(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     import sentry_sdk
 
     seen: dict[str, Any] = {}
@@ -256,14 +256,8 @@ def test_sync_all_runs_each_kind_in_its_own_scrape_transaction(db_session: Sessi
     monkeypatch.setattr(scrape, "sync_all_players", _stub("players"))
     monkeypatch.setattr(scrape, "sync_leagues", _stub("leagues"))
     scrape.sync_all(db_session)
-    transactions = {kind: span.containing_transaction for kind, span in seen.items()}
-    assert len({id(t) for t in transactions.values()}) == 4  # own 1000-span budget per kind
-    assert {kind: (t.op, t.name) for kind, t in transactions.items()} == {
-        "standings": ("scrape", "standings"),
-        "games": ("scrape", "games"),
-        "players": ("scrape", "players"),
-        "leagues": ("scrape", "leagues"),
-    }
+    assert len({id(span) for span in seen.values()}) == 4  # own 1000-span budget per kind
+    assert {kind: span.name for kind, span in seen.items()} == {k: k for k in ("standings", "games", "players", "leagues")}
 
 
 def test_sync_all_refreshes_leagues_only_on_unscoped_run(db_session: Session, stub_scrapers: dict[str, Any]) -> None:

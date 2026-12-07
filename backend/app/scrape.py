@@ -32,7 +32,7 @@ ISRAEL = ZoneInfo("Asia/Jerusalem")
 def _run_kind(kind: str, kinds: Collection[str], sync: Any, *args: Any, **kwargs: Any) -> Any:
     if kind not in kinds:
         return None
-    with trace_scrape(kind):  # own transaction per kind: each gets its own 1000-span budget
+    with trace_scrape(kind):  # own segment per kind: each gets its own 1000-span budget
         return sync(*args, **kwargs)
 
 
