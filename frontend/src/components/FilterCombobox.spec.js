@@ -14,7 +14,7 @@ async function open(wrapper) {
   await wrapper.find('#f').trigger('click')
   await flushPromises()
 }
-const items = () => body().findAll('[role=option]').map((o) => o.text().trim())
+const items = () => body().findAll('[role=option]:not([aria-disabled="true"])').map((o) => o.text().trim())
 
 describe('FilterCombobox', () => {
   beforeAll(() => {
@@ -44,7 +44,7 @@ describe('FilterCombobox', () => {
     await input.setValue('zzz')
     await flushPromises()
     expect(items()).toEqual([])
-    expect(body().text()).toContain('אין תוצאות')
+    expect(body().get('[role=option][aria-disabled="true"]').text().trim()).toBe('אין תוצאות')
   })
 
   it('picking an option emits its value; picking the all option emits an empty string', async () => {
