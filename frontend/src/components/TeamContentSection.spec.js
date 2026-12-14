@@ -80,7 +80,7 @@ describe('TeamContentSection', () => {
     await input.trigger('change')
     await flushPromises()
 
-    expect(wrapper.find('#posts-body').element.value).toBe('א\n\n![תיאור התמונה](https://cdn/x.png)')
+    expect(wrapper.find('#posts-body').element.value).toBe('א\n\n<img src="https://cdn/x.png" alt="תיאור התמונה" width="30%">')
   })
 
   it('clicking עריכה fills the form and focuses its first field', async () => {
