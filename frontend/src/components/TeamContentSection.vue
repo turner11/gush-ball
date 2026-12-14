@@ -31,7 +31,7 @@ const blank = (field) => BLANKS[field.type]?.() ?? ''
 const form = reactive(Object.fromEntries(props.fields.map((f) => [f.key, blank(f)])))
 // ponytail: appends at end; insert at selectionStart if admins ask
 const insertImage = (key, url) => {
-  form[key] += `${form[key] ? '\n\n' : ''}![תיאור התמונה](${url})`
+  form[key] += `${form[key] ? '\n\n' : ''}<img src="${url}" alt="תיאור התמונה" width="30%">`
 }
 // ponytail: one multiple field per section
 const extraUrls = ref([]) // bulk-picked files beyond the url field; saved as sibling items on submit
@@ -260,7 +260,7 @@ onMounted(() => Promise.all([props.fields.some((f) => f.type === 'game') && load
           class="field-input"
         />
         <template v-if="field.type === 'textarea' && field.markdown">
-          <p :id="`${resource}-${field.key}-hint`" class="mt-1 text-sm text-muted">ניתן לעצב ב-Markdown: **מודגש**, *נטוי*, - רשימה, [קישור](https://…), תמונה: ![תיאור](https://…), גודל: &lt;img src="…" width="300"&gt;</p>
+          <p :id="`${resource}-${field.key}-hint`" class="mt-1 text-sm text-muted">ניתן לעצב ב-Markdown: **מודגש**, *נטוי*, - רשימה, [קישור](https://…), תמונה: &lt;img src="…" alt="…" width="30%"&gt; (שנו את width לשינוי הגודל)</p>
           <ImageUpload multiple label="הוספת תמונות לתוכן" @uploaded="(url) => insertImage(field.key, url)" />
           <details v-if="form[field.key]">
             <summary class="flex min-h-11 cursor-pointer items-center font-bold">תצוגה מקדימה</summary>
