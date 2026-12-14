@@ -48,6 +48,13 @@ describe('renderMarkdown', () => {
     expect(img.hasAttribute('style')).toBe(false)
   })
 
+  it('keeps a percentage width and alt on images', () => {
+    const img = render('<img src="https://x/a.png" alt="תיאור התמונה" width="30%">').querySelector('img')
+    expect(img.getAttribute('width')).toBe('30%')
+    expect(img.getAttribute('alt')).toBe('תיאור התמונה')
+    expect(img.hasAttribute('style')).toBe(false)
+  })
+
   it('an image inside a line of text stays in the same paragraph (inline)', () => {
     const p = render('טקסט ![a](https://x/a.png) טקסט').querySelector('p')
     expect(p.querySelector('img')).not.toBeNull()
