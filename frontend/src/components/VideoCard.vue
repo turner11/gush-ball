@@ -33,15 +33,18 @@ function request(url, play) {
     if (!player) src.value = youtubeEmbedUrl(url) // no API: the plain iframe still switches clips
     return
   }
+  if (play) player.loadVideoById(clipOf(url))
+  else player.cueVideoById(clipOf(url))
+}
+
+// The arguments YT.Player takes to load or cue the clip at `url`.
+function clipOf(url) {
   const { start, end } = videoSegment(url)
-  const clip = { videoId: youtubeId(url), startSeconds: start ?? 0 }
-  if (end !== null) clip.endSeconds = end
-  if (play) player.loadVideoById(clip)
-  else player.cueVideoById(clip)
+  return { videoId: youtubeId(url), startSeconds: start ?? 0, ...(end !== null && { endSeconds: end }) }
 }
 
 watch(() => props.video.url, (url) => url !== shown && request(url, false))
-defineExpose({ play: (url = props.video.url) => request(url, true) })
+defineExpose({ play: (url) => request(url, true) })
 
 function onReady() {
   ready = true
@@ -64,7 +67,7 @@ function onStateChange({ data, target }) {
     started = false
     const { start, end } = videoSegment(shown)
     // YouTube's replay would restart the whole video; re-cue so the next play is the same clip.
-    if (start !== null || end !== null) target.cueVideoById({ videoId: youtubeId(shown), startSeconds: start ?? 0, ...(end !== null && { endSeconds: end }) })
+    if (start !== null || end !== null) target.cueVideoById(clipOf(shown))
   }
 }
 

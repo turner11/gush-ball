@@ -48,11 +48,14 @@ function select(item, play) {
   if (play) card.value?.play(item.url)
 }
 
-async function advance() {
-  const focusRow = noteEl.value?.contains(document.activeElement) // the note about to be replaced holds focus
-  const next = playable.value[playable.value.indexOf(current.value) + 1]
-  if (next) select(next, true)
-  else select(playable.value[0], false) // after the last clip the first is cued
+// fromHold: the advance was waiting on a closing note editor, whose focused button is already gone (focus is on <body>).
+async function advance(fromHold = false) {
+  const active = document.activeElement
+  const target = playable.value[playable.value.indexOf(current.value) + 1]
+  const next = target ?? playable.value[0]
+  const focusRow = next !== current.value && (noteEl.value?.contains(active) || (fromHold && active === document.body)) // the note is about to be replaced
+  if (target) select(target, true)
+  else select(next, false) // after the last clip the first is cued
   if (!focusRow) return
   await nextTick()
   listEl.value?.querySelector('[aria-current]')?.focus({ preventScroll: true })
@@ -67,7 +70,7 @@ const noHold = () => {}
 watch(held, (value) => {
   if (!value && waiting.value) {
     waiting.value = false
-    advance()
+    advance(true)
   }
 })
 
@@ -86,7 +89,7 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
 
 <template>
   <div class="@container">
-    <div class="grid gap-4" :class="showList && '@3xl:grid-cols-[2fr_1fr]'">
+    <div class="grid gap-4" :class="showList && current && '@3xl:grid-cols-[2fr_1fr]'">
       <div class="min-w-0 space-y-3">
         <template v-if="current">
           <h3 v-if="!showList && rows[0].section" class="font-bold">{{ rows[0].section }}</h3>
@@ -98,7 +101,7 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
           </div>
         </template>
       </div>
-      <div v-if="showList" ref="listEl" class="relative max-h-96 space-y-3 overflow-y-auto">
+      <div v-if="showList" ref="listEl" class="relative max-h-96 space-y-3 overflow-y-auto p-1">
         <section v-for="(group, i) in rows" :key="i" class="space-y-1">
           <h3 v-if="group.section" class="px-3 text-sm font-bold text-muted">{{ group.section }}</h3>
           <ul>
@@ -123,6 +126,7 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
                 :aria-label="`${item.label} (נפתח בלשונית חדשה)`"
               >
                 <span class="min-w-0 flex-1 line-clamp-2 break-words">{{ item.label }}</span>
+                <span v-if="item.clip.start !== null" dir="ltr" class="shrink-0 tabular-nums text-muted">{{ formatTimestamp(item.clip.start) }}</span>
                 <AppIcon name="external" class="shrink-0" />
               </a>
               <p v-else :class="[rowClass, 'hover:bg-transparent']"><span class="min-w-0 flex-1 break-words">{{ item.label }}</span></p>

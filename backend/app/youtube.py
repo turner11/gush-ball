@@ -8,7 +8,8 @@ _YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 def youtube_id(url: str) -> str | None:
     """The video id of a YouTube watch / youtu.be / shorts / embed link, or None for anything else.
 
-    Exact host set (not endswith) and an id the frontend's VideoCard can embed; mirrors frontend/src/lib/youtube.js."""
+    Exact host set (not endswith) and an id the frontend's VideoCard can embed. Stricter than frontend/src/lib/youtube.js,
+    which accepts any *youtube.com host: a link this rejects is just compared as its raw URL."""
     parts = urlsplit(url)
     if parts.hostname == "youtu.be":
         video_id = parts.path.lstrip("/")

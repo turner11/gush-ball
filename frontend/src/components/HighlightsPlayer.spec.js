@@ -2,9 +2,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 
+import { apiFetch } from '../lib/api'
+import GameHighlightCaption from './GameHighlightCaption.vue'
+
 import HighlightsPlayer from './HighlightsPlayer.vue'
 
 const yt = (id, extra = {}) => ({ id: 0, game_id: 1, source_url: `https://www.youtube.com/watch?v=${id.padEnd(11, 'x')}`, start: null, end: null, section: null, note: null, player_ids: [], ...extra })
+
+vi.mock('../lib/api', () => ({ apiFetch: vi.fn() }))
 
 let players
 beforeEach(() => {
@@ -153,6 +158,45 @@ describe('HighlightsPlayer', () => {
     play()
     await end()
     expect(players[0].loadVideoById).toHaveBeenCalledWith({ videoId: 'bxxxxxxxxxx', startSeconds: 0 })
+    w.unmount()
+  })
+
+  it('an external link row shows its start time', async () => {
+    const w = await mountIt([{ section: null, clips: [yt('a', { id: 1 }), yt('v', { id: 2, source_url: 'https://vimeo.com/1', start: 65 })] }])
+    expect(w.get('a[href="https://vimeo.com/1"]').text()).toContain('1:05')
+    w.unmount()
+  })
+
+  it('saving a caption after its clip ended advances and focuses the current row', async () => {
+    apiFetch.mockResolvedValue({ id: 1, note: 'חדש' })
+    const slots = {
+      note: ({ clip, number, hold }) =>
+        h(GameHighlightCaption, { key: clip.id, clip, number, teamId: 1, studioRoute: { path: '/x' }, onEditing: hold }),
+    }
+    const w = await mountIt([{ section: null, clips: [yt('a', { id: 1, note: 'ישן' }), yt('b', { id: 2, note: 'שני' })] }], {
+      slots,
+      global: { stubs: { RouterLink: true } },
+    })
+    await w.findAll('button').find((b) => b.text() === 'עריכת כיתוב').trigger('click')
+    play()
+    await end()
+    expect(players[0].loadVideoById).not.toHaveBeenCalled()
+    await w.get('input').setValue('חדש')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(players[0].loadVideoById).toHaveBeenCalledWith({ videoId: 'bxxxxxxxxxx', startSeconds: 0 })
+    expect(document.activeElement).toBe(rows(w)[1].element)
+    w.unmount()
+  })
+
+  it('does not move focus out of the note when the next clip is the same one', async () => {
+    const w = await mountIt([{ section: null, clips: [yt('a', { id: 1 }), yt('v', { id: 2, source_url: 'https://vimeo.com/1' })] }], {
+      slots: { note: () => h('button', { id: 'in-note' }, 'edit') },
+    })
+    w.get('#in-note').element.focus()
+    play()
+    await end()
+    expect(document.activeElement).toBe(w.get('#in-note').element)
     w.unmount()
   })
 })
