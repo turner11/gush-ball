@@ -57,11 +57,12 @@ function timeAt(event) {
   return { seconds: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * duration.value, snap: (SNAP_PX / box.width) * duration.value }
 }
 function onDown(event) {
-  if (event.button > 0) return
+  if (event.button > 0 || event.isPrimary === false) return // another button, or a second finger (pinch)
   press = { x: event.clientX, dragging: false }
   event.currentTarget.setPointerCapture?.(event.pointerId)
 }
 function onMove(event) {
+  if (press && event.buttons === 0) onCancel() // the pointerup was lost (released outside the window)
   const { seconds, snap } = timeAt(event)
   if (!press) {
     pointedId.value = nearestClip(markers.value, seconds, snap)?.id ?? null
@@ -69,6 +70,7 @@ function onMove(event) {
   }
   if (!press.dragging && Math.abs(event.clientX - press.x) > DRAG_PX) {
     press.dragging = true
+    pointedId.value = null
     holdUntil = Infinity
   }
   if (press.dragging) now.value = seconds
@@ -128,13 +130,13 @@ function onCancel() {
         ></button>
         <div
           data-test="thumb"
-          class="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-ink bg-raised peer-focus-visible:outline"
+          class="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-ink bg-raised peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2"
           :style="{ left: percent(now) }"
         ></div>
       </div>
       <p data-test="readout" class="flex h-6 items-center gap-2 text-sm">
         <span class="shrink-0 tabular-nums text-muted">{{ time(now) }} / {{ time(duration) }}</span>
-        <span dir="rtl" class="min-w-0 truncate" :class="label ? 'text-ink' : 'text-muted'">{{ label ? `${time(label.start)}${label.note ? ` · ${label.note}` : ''}` : 'הסימונים על הסרגל: היילייטס' }}</span>
+        <span dir="rtl" class="min-w-0 truncate" :class="label ? 'text-ink' : 'text-muted'">{{ label ? `היילייט ${time(label.start)}${label.note ? ` · ${label.note}` : ''}` : 'הסימונים על הסרגל: היילייטס' }}</span>
       </p>
       <div class="grid grid-cols-2 gap-2 sm:flex">
         <button type="button" data-test="prev" class="btn-secondary aria-disabled:cursor-not-allowed aria-disabled:opacity-50" :aria-disabled="!previousMarker" @click="goTo(previousMarker)">
