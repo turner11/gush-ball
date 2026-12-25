@@ -12,6 +12,8 @@ import AppIcon from './AppIcon.vue'
 // showTitle: false when a parent heading already names the card (iframe title and link label stay)
 const props = defineProps({ video: { type: Object, required: true }, level: { type: Number, default: 3 }, showTitle: { type: Boolean, default: true } })
 
+const emit = defineEmits(['ready'])
+
 const segment = computed(() => videoSegment(props.video.url))
 const frame = useTemplateRef('frame')
 let player = null
@@ -38,7 +40,7 @@ onMounted(async () => {
     return
   }
   if (!frame.value) return
-  player = new window.YT.Player(frame.value, { events: { onStateChange } })
+  player = new window.YT.Player(frame.value, { events: { onStateChange, onReady: ({ target }) => emit('ready', target) } })
 })
 
 onBeforeUnmount(() => {
@@ -55,6 +57,7 @@ onBeforeUnmount(() => {
       :src="youtubeEmbedUrl(video.url)"
       :title="video.title"
       loading="lazy"
+      allow="autoplay"
       allowfullscreen
       class="aspect-video w-full rounded-2xl border-0 bg-black"
     ></iframe>

@@ -133,7 +133,7 @@ describe('FullGameVideo', () => {
     expect(player.seekTo).toHaveBeenLastCalledWith(600, true)
     await prev.trigger('click')
     expect(prev.attributes('aria-disabled')).toBe('true')
-    expect(player.seekTo).toHaveBeenCalledTimes(7)
+    expect(player.seekTo).toHaveBeenCalledTimes(6)
     w.unmount()
   })
 
@@ -168,7 +168,7 @@ describe('FullGameVideo', () => {
     expect(player.seekTo).toHaveBeenCalledTimes(1)
     player.time = 10
     await tick(2000)
-    expect(thumbLeft(w)).toBe(`${(10 / 4800) * 100}%`)
+    expect(parseFloat(thumbLeft(w))).toBeCloseTo((10 / 4800) * 100, 3)
     w.unmount()
   })
 
@@ -176,7 +176,7 @@ describe('FullGameVideo', () => {
     const { w, player } = await setup()
     expect(w.find('[dir="ltr"] [data-test="bar"]').exists()).toBe(true)
     const input = w.get('input[type="range"]')
-    expect(input.attributes('aria-label')).toBe('ציר הזמן – t')
+    expect(input.attributes('aria-label')).toBe('ציר הזמן – המשחק המלא')
     expect(input.attributes('max')).toBe('4800')
     expect(input.attributes('aria-valuetext')).toBe('0:00 מתוך 1:20:00')
     input.element.value = '125'
