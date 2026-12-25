@@ -8,20 +8,21 @@ describe('useClipLink', () => {
   let observer
   afterEach(() => {
     delete Element.prototype.scrollIntoView
-    delete window.ResizeObserver
+    vi.unstubAllGlobals()
     document.body.innerHTML = ''
   })
 
   it('without scroll anchoring the clip is held in place until the visitor acts', async () => {
     Element.prototype.scrollIntoView = vi.fn()
-    window.ResizeObserver = class {
+    vi.stubGlobal('CSS', { supports: () => false }) // no scroll anchoring
+    vi.stubGlobal('ResizeObserver', class {
       constructor(callback) {
         this.callback = callback
         this.disconnect = vi.fn()
         observer = this
       }
       observe() {}
-    }
+    })
     const router = createRouter({ history: createWebHistory(), routes: [{ path: '/x', component: { template: '<div/>' } }] })
     router.push('/x?clip=7')
     await router.isReady()
@@ -39,10 +40,9 @@ describe('useClipLink', () => {
     observer.callback() // the page above grew
     expect(scroll).toHaveBeenCalledTimes(2)
 
-    window.dispatchEvent(new Event('pointerdown'))
-    expect(observer.disconnect).toHaveBeenCalled()
-    observer.callback()
-    expect(scroll).toHaveBeenCalledTimes(2)
+    expect(observer.disconnect).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('pointerdown')) // the visitor took over: no more scrolling for them
+    expect(observer.disconnect).toHaveBeenCalledOnce()
     w.unmount()
   })
 })

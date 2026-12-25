@@ -21,7 +21,15 @@ const LEGACY_PATHS = [
 
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior: (to, from, saved) => saved ?? (to.hash ? { el: to.hash, top: 96 } : { top: 0 }),
+  // vue-router no longer writes history.state.scroll: pages read the saved position from to.meta.savedScroll once they have loaded.
+  // A same-page ?clip= change is left to the page, which scrolls to the clip itself.
+  scrollBehavior(to, from, saved) {
+    to.meta.savedScroll = saved
+    if (saved) return saved
+    if (to.hash) return { el: to.hash, top: 96 }
+    if (to.path === from.path && to.query.clip) return false
+    return { top: 0 }
+  },
   routes: [
     { path: '/', name: 'home', component: () => import('../views/HomeView.vue'), beforeEnter: () => (useSelectedTeam().selectedTeamId.value ? true : { name: 'teams' }), meta: { description: homeDescription } },
     { path: '/accessibility', name: 'accessibility', component: () => import('../views/AccessibilityView.vue'), meta: { title: 'הצהרת נגישות' } }, // owns its head (DefaultLayout skips it)

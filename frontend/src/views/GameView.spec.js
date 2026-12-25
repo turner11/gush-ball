@@ -772,8 +772,8 @@ describe('GameView', () => {
     const BR = [clip({ id: 11, section: 'פתיחה', source_url: url('d') }), clip({ id: 12, section: 'פתיחה', source_url: url('e') })]
     const at = (id) => `/team_a/games/5?clip=${id}`
     const NOT_AVAILABLE = '[data-test="clip-unavailable"]'
-    let scrollIntoView
-    const revealed = () => scrollIntoView.mock.contexts.map((el) => el.id)
+    let seen // the id of each element scrolled to, read when it was scrolled (the player column's id follows the selection)
+    const revealed = () => seen
     const session = async (user, checked = true) => {
       const auth = await import('../composables/useAuth')
       auth.useAuth().user.value = user
@@ -783,7 +783,10 @@ describe('GameView', () => {
     }
 
     beforeEach(() => {
-      scrollIntoView = Element.prototype.scrollIntoView = vi.fn()
+      seen = []
+      Element.prototype.scrollIntoView = vi.fn(function () {
+        seen.push(this.id)
+      })
     })
     afterEach(() => {
       delete Element.prototype.scrollIntoView
