@@ -4,13 +4,15 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { clipLabel, clipUrl } from '../lib/clips'
 import { formatTimestamp, youtubeId } from '../lib/youtube'
 import AppIcon from './AppIcon.vue'
+import ShareClipButton from './ShareClipButton.vue'
 import VideoCard from './VideoCard.vue'
 
 // One player plus a list of highlights; when a clip ends the next YouTube clip loads into the same player.
 // groups: [{ section, clips }] as groupBySection / groupByGame return them (the displayed order is the play order).
 // The `note` slot ({ clip, number, hold }) replaces the note under the player; call hold(true) while it is being edited
 // to keep the advance from replacing it, and hold(false) when done. A clip that cannot play gets the slot in its own row.
-const props = defineProps({ groups: { type: Array, required: true }, players: { type: Array, default: () => [] } })
+// linkedId: a clip a shared link points to; it starts selected and cued (nothing plays), and its row or player is the reveal target.
+const props = defineProps({ groups: { type: Array, required: true }, players: { type: Array, default: () => [] }, linkedId: { type: Number, default: null } })
 
 const rows = computed(() => {
   let number = 0
@@ -74,6 +76,11 @@ watch(held, (value) => {
   }
 })
 
+watch(() => props.linkedId, (id) => {
+  const item = playable.value.find((i) => i.clip.id === id)
+  if (item) select(item, false)
+}, { immediate: true })
+
 // Keep the current row inside the list's own scroll (not scrollIntoView, which would also move the page).
 watch(() => current.value?.clip.id, async () => {
   await nextTick()
@@ -82,22 +89,26 @@ watch(() => current.value?.clip.id, async () => {
   if (!row) return
   if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop
   else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight
-})
+}, { immediate: true })
 
+const revealClass = 'scroll-mt-24 outline-none'
 const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-start transition-colors hover:bg-sunken'
 </script>
 
 <template>
   <div class="@container">
     <div class="grid gap-4" :class="showList && current && '@3xl:grid-cols-[2fr_1fr]'">
-      <div class="min-w-0 space-y-3">
+      <div :id="current && `highlight-${current.clip.id}`" tabindex="-1" class="min-w-0 space-y-3" :class="revealClass">
         <template v-if="current">
           <h3 v-if="!showList && rows[0].section" class="font-bold">{{ rows[0].section }}</h3>
           <VideoCard ref="card" :video="{ url: current.url, title: current.label }" :show-title="false" @ended="onEnded" @playing="waiting = false" />
-          <div ref="noteEl">
-            <slot name="note" :clip="current.clip" :number="current.number" :hold="hold">
-              <p v-if="current.clip.note" class="max-w-prose whitespace-pre-line">{{ current.clip.note }}</p>
-            </slot>
+          <div class="flex flex-wrap items-end gap-2">
+            <div ref="noteEl" class="min-w-0 grow">
+              <slot name="note" :clip="current.clip" :number="current.number" :hold="hold">
+                <p v-if="current.clip.note" class="max-w-prose whitespace-pre-line">{{ current.clip.note }}</p>
+              </slot>
+            </div>
+            <ShareClipButton :clip-id="current.clip.id" :label="`שיתוף היילייט ${current.number}`" />
           </div>
         </template>
       </div>
@@ -105,7 +116,13 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
         <section v-for="(group, i) in rows" :key="i" class="space-y-1">
           <h3 v-if="group.section" class="px-3 text-sm font-bold text-muted">{{ group.section }}</h3>
           <ul>
-            <li v-for="item in group.items" :key="item.clip.id">
+            <li
+              v-for="item in group.items"
+              :key="item.clip.id"
+              :id="item.playable ? undefined : `highlight-${item.clip.id}`"
+              :tabindex="item.playable ? undefined : -1"
+              :class="!item.playable && [revealClass, item.clip.id === linkedId && 'rounded-xl ring-2 ring-inset ring-ink']"
+            >
               <button
                 v-if="item.playable"
                 type="button"
@@ -130,8 +147,11 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
                 <AppIcon name="external" class="shrink-0" />
               </a>
               <p v-else :class="[rowClass, 'hover:bg-transparent']"><span class="min-w-0 flex-1 break-words">{{ item.label }}</span></p>
-              <div v-if="!item.playable && $slots.note" class="px-3 pb-2">
-                <slot name="note" :clip="item.clip" :number="item.number" :hold="noHold" />
+              <div v-if="!item.playable" class="flex flex-wrap items-end gap-2 px-3 pb-2">
+                <div v-if="$slots.note" class="min-w-0 grow">
+                  <slot name="note" :clip="item.clip" :number="item.number" :hold="noHold" />
+                </div>
+                <ShareClipButton :clip-id="item.clip.id" :label="`שיתוף היילייט ${item.number}`" />
               </div>
             </li>
           </ul>

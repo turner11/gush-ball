@@ -7,6 +7,7 @@ import ImageGallery from '../components/ImageGallery.vue'
 import LoadError from '../components/LoadError.vue'
 import PostCard from '../components/PostCard.vue'
 import AppIcon from '../components/AppIcon.vue'
+import ClipUnavailable from '../components/ClipUnavailable.vue'
 import FullGameVideo from '../components/FullGameVideo.vue'
 import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
@@ -21,6 +22,7 @@ import { canEditTeam, previewMode, teamMember } from '../composables/useAuth'
 import GameHighlightCaption from '../components/GameHighlightCaption.vue'
 import GameVideoAddForm from '../components/GameVideoAddForm.vue'
 import GameVideoUrlsEditor from '../components/GameVideoUrlsEditor.vue'
+import { useClipLink } from '../composables/useClipLink'
 import { useInlineEditor } from '../composables/useInlineEditor'
 import { useSelectedTeam } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
@@ -38,6 +40,14 @@ const highlightGroups = computed(() => groupBySection(game.value?.highlights ?? 
 const loading = ref(true)
 const notFound = ref(false)
 const loadError = ref(false)
+
+// The briefing is member-only; the API sends it only to those it may, and the anonymous preview hides it here.
+const visibleBriefing = computed(() => (game.value && teamMember(game.value.team_id) ? game.value.briefing : null))
+// A shared ?clip= link: ready once this route's game has loaded (not the previous one).
+const { target, missing } = useClipLink(() =>
+  !loading.value && game.value?.id === Number(route.params.id) ? { highlights: game.value.highlights ?? [], briefing: visibleBriefing.value ?? [] } : null,
+)
+const linked = (list) => (target.value?.list === list ? target.value.id : null)
 
 const studioRoute = computed(() => ({ name: 'game-studio', params: { slug: route.params.slug, id: route.params.id } }))
 const scheduleRoute = computed(() => ({ name: 'schedule', params: { slug: route.params.slug } }))
@@ -183,10 +193,10 @@ async function load() {
   if (game.value && id === selectedTeamId.value && route.hash) {
     await nextTick()
     document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'start' })
-  } else if (game.value && id === selectedTeamId.value && !restored && history.state?.scroll) {
+  } else if (game.value && id === selectedTeamId.value && !restored && route.meta.savedScroll) {
     // vue-router restores the saved scroll before the async game renders, so its restore clamps to 0
     await nextTick()
-    window.scrollTo(history.state.scroll)
+    window.scrollTo(route.meta.savedScroll)
   }
   if (game.value) restored = true
 }
@@ -219,6 +229,8 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         <RouterLink :to="scheduleRoute" class="section-link">ללוח המשחקים</RouterLink>
       </div>
     </header>
+
+    <ClipUnavailable v-if="missing" />
 
     <section class="card sm:p-8">
       <GameScoreboard :game="game" :team="team" large />
@@ -281,7 +293,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         @footage="onVideoFootageAdded"
         @cancel="toggleAddVideo"
       />
-      <HighlightsPlayer v-if="game.highlights?.length" :groups="highlightGroups" :players="players">
+      <HighlightsPlayer v-if="game.highlights?.length" :groups="highlightGroups" :players="players" :linked-id="linked('highlight')">
         <template v-if="canEditBriefing" #note="{ clip, number, hold }">
           <GameHighlightCaption
             :key="clip.id"
@@ -383,7 +395,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
     <GameAverages :team="team" :opponent="game.opponent" :game-id="game.id" />
 
     <details
-      v-if="game.briefing && teamMember(game.team_id) && (game.briefing.length || canEditBriefing)"
+      v-if="visibleBriefing && (visibleBriefing.length || canEditBriefing)"
       class="card group"
       :open="briefingOpen(game.id)"
       @toggle="onBriefingToggle"
@@ -398,7 +410,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
           <p class="empty-state">עדיין אין תדריך למשחק.</p>
           <RouterLink :to="studioRoute" class="section-link">לחיתוך קטעים בסטודיו</RouterLink>
         </template>
-        <VideoClips v-else :clips="game.briefing" />
+        <VideoClips v-else :clips="game.briefing" :linked-id="linked('briefing')" />
       </div>
     </details>
 

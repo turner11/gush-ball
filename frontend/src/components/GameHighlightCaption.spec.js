@@ -87,18 +87,13 @@ describe('GameHighlightCaption', () => {
   })
 
   it('shows and saves a multi-line note with its line break intact', async () => {
-    apiFetch.mockResolvedValue({ id: 7, note: 'א
-ב' })
-    const wrapper = mountIt({ clip: { id: 7, note: 'א
-ב' } })
-    expect(wrapper.get('p').element.textContent).toBe('א
-ב')
+    apiFetch.mockResolvedValue({ id: 7, note: 'א\nב' })
+    const wrapper = mountIt({ clip: { id: 7, note: 'א\nב' } })
+    expect(wrapper.get('p').element.textContent).toBe('א\nב')
     await button(wrapper, 'עריכת כיתוב').trigger('click')
-    expect(wrapper.get('textarea').element.value).toBe('א
-ב')
+    expect(wrapper.get('textarea').element.value).toBe('א\nב')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { note: 'א
-ב' } })
+    expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { note: 'א\nב' } })
   })
 })
