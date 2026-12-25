@@ -400,6 +400,16 @@ describe('GameView', () => {
       expect(wrapper.findAll('button').map((b) => b.text())).not.toContain('עריכת היילייטס')
     })
 
+    it('highlights play in one player, labelled by the tagged players', async () => {
+      const url = 'https://www.youtube.com/watch?v=abcdefghijk'
+      mockFetch(ok({ ...GAME, highlights: [clip({ id: 1, source_url: url, player_ids: [7] }), clip({ id: 2, source_url: url, start: 30 })] }))
+      const base = global.fetch
+      global.fetch = vi.fn((u) => (u === '/api/teams/1/players' ? Promise.resolve(ok([{ id: 7, name: 'דן כהן' }])) : base(u)))
+      const { wrapper } = await mountAt(true)
+      expect(wrapper.findAll('iframe')).toHaveLength(1)
+      expect(wrapper.findAll('ul button').map((b) => b.text())).toEqual(expect.arrayContaining([expect.stringContaining('דן כהן'), expect.stringContaining('היילייט 2')]))
+    })
+
     it('hides an empty highlights section from everyone', async () => {
       mockFetch(ok({ ...GAME, highlights: [] }))
       await memberUser(ADMIN)
@@ -453,19 +463,27 @@ describe('GameView', () => {
       expect(wrapper.get('[data-test="highlights-saved"]').text()).toBe('ההיילייט הוסר')
     })
 
-    it('removing an earlier clip keeps the open caption edit on its own clip and focuses the add button', async () => {
+    it('removing the selected highlight shows the next editor and focuses the add button', async () => {
       const url = 'https://www.youtube.com/watch?v=abcdefghijk'
-      const clips = [1, 2, 3].map((id) => clip({ id, section: `קטע ${id}`, note: `הערה ${id}`, source_url: url }))
+      const clips = [1, 2, 3].map((id) => clip({ id, note: `הערה ${id}`, source_url: url }))
       mockFetch(ok({ ...EDITOR, highlights: clips }))
       await memberUser(MEMBER)
       const { wrapper } = await mountAt(true)
       const captions = () => wrapper.findAllComponents({ name: 'GameHighlightCaption' })
-      await captions()[1].get('[aria-label="עריכת כיתוב לסרטון 2"]').trigger('click')
+      expect(captions()).toHaveLength(1)
       captions()[0].vm.$emit('removed', 1)
       await flushPromises()
-      expect(captions()).toHaveLength(2)
-      expect(captions()[1].find('input').exists()).toBe(false)
+      expect(captions()).toHaveLength(1)
+      expect(captions()[0].props('clip').id).toBe(2)
       expect(document.activeElement).toBe(addButtons(wrapper)[0].element)
+    })
+
+    it('a non-YouTube highlight still offers edit and remove to an editor', async () => {
+      const clips = [clip({ id: 1, source_url: 'https://www.youtube.com/watch?v=abcdefghijk' }), clip({ id: 2, note: 'וימאו', source_url: 'https://vimeo.com/1' })]
+      mockFetch(ok({ ...EDITOR, highlights: clips }))
+      await memberUser(MEMBER)
+      const { wrapper } = await mountAt(true)
+      expect(wrapper.find('[aria-label="הסרת סרטון 2 מההיילייטס"]').exists()).toBe(true)
     })
 
     it('the page has exactly one "הוספת סרטון" button while the footage editor is open', async () => {

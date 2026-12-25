@@ -9,11 +9,12 @@ import PlayerCard from '../components/PlayerCard.vue'
 import PlayerProfileForm from '../components/PlayerProfileForm.vue'
 import PlayerVideosEditor from '../components/PlayerVideosEditor.vue'
 import VideoCard from '../components/VideoCard.vue'
+import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
 import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
 import { teamSlug } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
-import { gameDayLabel, scoringByPlayer } from '../lib/games'
+import { gameDayLabel, groupByGame, scoringByPlayer } from '../lib/games'
 import { pageTitle, playerJsonLd, setJsonLd } from '../lib/head'
 import { avatarImg, onPlayerImgError } from '../lib/playerPhoto'
 
@@ -91,6 +92,11 @@ const neighbours = computed(() => {
   return i === -1 ? {} : { prev: teammates.value[i - 1], next: teammates.value[i + 1] }
 })
 
+// The player's highlights, one group per game. Labelled by the *other* tagged players: this page's own player would repeat on every row.
+const games = ref([])
+const highlightGroups = computed(() => groupByGame(player.value?.highlights ?? [], games.value))
+const otherPlayers = computed(() => teammates.value.filter((t) => t.id !== player.value?.id))
+
 const lightbox = ref(null)
 
 async function load() {
@@ -99,17 +105,19 @@ async function load() {
   notFound.value = false
   try {
     const p = await apiFetch(`/players/${id}`)
-    const [t, teamImages, teamVideos, teamPlayers, scorerRows] = await Promise.all([
+    const [t, teamImages, teamVideos, teamPlayers, scorerRows, teamGames] = await Promise.all([
       apiFetch(`/teams/${p.team_id}`),
       apiFetch(`/teams/${p.team_id}/images`),
       apiFetch(`/teams/${p.team_id}/videos`),
       apiFetch(`/teams/${p.team_id}/players`),
       apiFetch(`/teams/${p.team_id}/games/scorers`),
+      p.highlights?.length ? apiFetch(`/teams/${p.team_id}/games`).catch(() => []) : [], // only to head the highlights per game
     ])
     if (id !== route.params.id) return // navigated away mid-load: don't clobber the new page's title/JSON-LD
     taggedImages.value = taggedNewestFirst(teamImages, p.id)
     taggedVideos.value = taggedNewestFirst(teamVideos, p.id)
     teammates.value = teamPlayers
+    games.value = teamGames
     scoring.value = scoringByPlayer(scorerRows).get(p.id) ?? []
     player.value = p
     team.value = t
@@ -239,9 +247,12 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p v-else class="text-sm text-muted">אין תמונות עדיין.</p>
       </section>
-      <section v-if="player.highlights?.length" class="space-y-2">
-        <h2 class="section-title">היילייטס</h2>
-        <VideoClips :clips="player.highlights" />
+      <section v-if="player.highlights?.length" class="card space-y-3">
+        <div class="section-header flex-wrap">
+          <h2 class="section-title">היילייטס</h2>
+          <span class="badge badge-muted">{{ player.highlights.length }}</span>
+        </div>
+        <HighlightsPlayer :groups="highlightGroups" :players="otherPlayers" />
       </section>
       <section v-if="videos.length || canEdit" class="space-y-2">
         <div class="section-header flex-wrap">

@@ -15,6 +15,7 @@ beforeEach(() => {
         this.opts = opts
         this.pauseVideo = vi.fn()
         this.cueVideoById = vi.fn()
+        this.loadVideoById = vi.fn()
         this.destroy = vi.fn()
         players.push(this)
       }
@@ -27,11 +28,13 @@ afterEach(() => {
 
 // YT.PlayerState: 0 ended, 1 playing
 const fire = (player, data) => player.opts.events.onStateChange({ data, target: player })
+const ready = (player) => player.opts.events.onReady({ target: player })
 
 describe('VideoCard', () => {
   it('replays its segment when played again after it ends', async () => {
     const w = card('https://youtu.be/xyz?t=90&end=130')
     await flushPromises()
+    fire(players[0], 1)
     fire(players[0], 0)
     expect(players[0].cueVideoById).toHaveBeenCalledWith({ videoId: 'xyz', startSeconds: 90, endSeconds: 130 })
     w.unmount()
@@ -40,7 +43,68 @@ describe('VideoCard', () => {
   it("leaves a whole video to YouTube's own replay", async () => {
     const w = card('https://youtu.be/xyz')
     await flushPromises()
+    fire(players[0], 1)
     fire(players[0], 0)
+    expect(players[0].cueVideoById).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('play() loads the clip into the same player with its start and end', async () => {
+    const w = card('https://youtu.be/aaaaaaaaaaa')
+    await flushPromises()
+    ready(players[0])
+    w.vm.play('https://youtu.be/bbbbbbbbbbb?t=5&end=9')
+    expect(players[0].loadVideoById).toHaveBeenCalledWith({ videoId: 'bbbbbbbbbbb', startSeconds: 5, endSeconds: 9 })
+    w.vm.play('https://youtu.be/ccccccccccc')
+    expect(players[0].loadVideoById).toHaveBeenLastCalledWith({ videoId: 'ccccccccccc', startSeconds: 0 })
+    w.unmount()
+  })
+
+  it('a changed video url is cued, not played, and the iframe src stays', async () => {
+    const w = card('https://youtu.be/aaaaaaaaaaa')
+    await flushPromises()
+    ready(players[0])
+    const src = w.get('iframe').attributes('src')
+    await w.setProps({ video: { title: 'x', url: 'https://youtu.be/bbbbbbbbbbb?t=7' } })
+    expect(players[0].cueVideoById).toHaveBeenCalledWith({ videoId: 'bbbbbbbbbbb', startSeconds: 7 })
+    expect(players[0].loadVideoById).not.toHaveBeenCalled()
+    expect(w.get('iframe').attributes('src')).toBe(src)
+    w.unmount()
+  })
+
+  it('play() before the player is ready runs once it is', async () => {
+    const w = card('https://youtu.be/aaaaaaaaaaa')
+    await flushPromises()
+    w.vm.play('https://youtu.be/bbbbbbbbbbb')
+    expect(players[0].loadVideoById).not.toHaveBeenCalled()
+    ready(players[0])
+    expect(players[0].loadVideoById).toHaveBeenCalledWith({ videoId: 'bbbbbbbbbbb', startSeconds: 0 })
+    w.unmount()
+  })
+
+  it('without the IFrame API, play() switches the iframe src', async () => {
+    delete window.YT
+    const w = card('https://youtu.be/aaaaaaaaaaa')
+    await flushPromises()
+    w.vm.play('https://youtu.be/bbbbbbbbbbb?t=5')
+    await flushPromises()
+    expect(w.get('iframe').attributes('src')).toContain('/embed/bbbbbbbbbbb?')
+    expect(w.get('iframe').attributes('src')).toContain('start=5')
+    w.unmount()
+  })
+
+  it('emits ended once, ignoring a repeated ENDED after the next clip was loaded', async () => {
+    const w = card('https://youtu.be/aaaaaaaaaaa?t=1&end=5')
+    await flushPromises()
+    ready(players[0])
+    fire(players[0], 1)
+    expect(w.emitted('playing')).toHaveLength(1)
+    fire(players[0], 0)
+    expect(w.emitted('ended')).toHaveLength(1)
+    w.vm.play('https://youtu.be/bbbbbbbbbbb?t=1&end=5')
+    players[0].cueVideoById.mockClear()
+    fire(players[0], 0)
+    expect(w.emitted('ended')).toHaveLength(1)
     expect(players[0].cueVideoById).not.toHaveBeenCalled()
     w.unmount()
   })

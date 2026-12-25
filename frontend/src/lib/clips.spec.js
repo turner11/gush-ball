@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clipsAt, clipUrl, groupBySection, momentRange, nearestClip, nudge, studioAction, studioPrefs, videoHighlights } from './clips'
+import { clipLabel, clipsAt, clipUrl, groupBySection, momentRange, nearestClip, nudge, studioAction, studioPrefs, videoHighlights } from './clips'
 
 const YT = 'https://www.youtube.com/watch?v=abcdefghijk'
 
@@ -12,6 +12,19 @@ describe('clipUrl', () => {
     expect(clipUrl({ source_url: YT, start: null, end: null })).toBe(YT)
     expect(clipUrl({ source_url: null, start: null, end: null })).toBeNull()
     expect(clipUrl({ source_url: 'https://vimeo.com/1', start: 5, end: 9 })).toBe('https://vimeo.com/1')
+  })
+})
+
+describe('clipLabel', () => {
+  const players = [{ id: 1, name: 'דן' }, { id: 2, name: 'רון' }]
+  it('is the note, else the tagged players, else the number', () => {
+    expect(clipLabel({ note: ' סל ', player_ids: [1] }, 3, players)).toBe('סל')
+    expect(clipLabel({ note: null, player_ids: [1, 2] }, 3, players)).toBe('דן, רון')
+    expect(clipLabel({ note: null, player_ids: [] }, 3, players)).toBe('היילייט 3')
+  })
+  it('ignores unknown players and a blank note', () => {
+    expect(clipLabel({ note: '  ', player_ids: [9, 2] }, 3, players)).toBe('רון')
+    expect(clipLabel({ note: '', player_ids: [9] }, 4, players)).toBe('היילייט 4')
   })
 })
 

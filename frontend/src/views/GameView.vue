@@ -8,6 +8,7 @@ import LoadError from '../components/LoadError.vue'
 import PostCard from '../components/PostCard.vue'
 import AppIcon from '../components/AppIcon.vue'
 import FullGameVideo from '../components/FullGameVideo.vue'
+import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
 import GameMediaEditor from '../components/GameMediaEditor.vue'
 import GameLocationLinks from '../components/GameLocationLinks.vue'
@@ -24,6 +25,7 @@ import { useInlineEditor } from '../composables/useInlineEditor'
 import { useSelectedTeam } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
 import { formatDateTime } from '../lib/format'
+import { groupBySection } from '../lib/clips'
 import { gameAddress, played, STATUS_LABELS } from '../lib/games'
 
 const route = useRoute()
@@ -31,6 +33,8 @@ const { selectedTeamId, teamsLoaded } = useSelectedTeam()
 const team = ref(null)
 const game = ref(null)
 const posts = ref([])
+const players = ref([]) // names the highlights that have no caption
+const highlightGroups = computed(() => groupBySection(game.value?.highlights ?? []))
 const loading = ref(true)
 const notFound = ref(false)
 const loadError = ref(false)
@@ -163,9 +167,10 @@ async function load() {
       apiFetch(`/teams/${id}`),
       apiFetch(`/teams/${id}/games/${route.params.id}`),
       apiFetch(`/teams/${id}/posts`).catch(() => []),
+      apiFetch(`/teams/${id}/players`).catch(() => []),
     ])
     if (id !== selectedTeamId.value) return // a newer team was selected meanwhile
-    ;[team.value, game.value, posts.value] = loaded
+    ;[team.value, game.value, posts.value, players.value] = loaded
   } catch (e) {
     if (id !== selectedTeamId.value) return
     game.value = null
@@ -276,19 +281,20 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
         @footage="onVideoFootageAdded"
         @cancel="toggleAddVideo"
       />
-      <VideoClips v-if="game.highlights?.length" :clips="game.highlights">
-        <template v-if="canEditBriefing" #note="{ clip }">
+      <HighlightsPlayer v-if="game.highlights?.length" :groups="highlightGroups" :players="players">
+        <template v-if="canEditBriefing" #note="{ clip, number, hold }">
           <GameHighlightCaption
             :key="clip.id"
             :clip="clip"
-            :number="game.highlights.indexOf(clip) + 1"
+            :number="number"
             :team-id="game.team_id"
             :studio-route="studioRoute"
+            @editing="hold"
             @updated="onHighlightUpdated"
             @removed="onHighlightRemoved"
           />
         </template>
-      </VideoClips>
+      </HighlightsPlayer>
       <p v-else class="empty-state">עדיין אין היילייטס – הוסיפו סרטון</p>
     </section>
 
