@@ -1,7 +1,5 @@
-import re
 from datetime import UTC, date, datetime
 from typing import Annotated
-from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, status
@@ -38,27 +36,18 @@ from app.deps import (
 from app.models import AdminUser, Player, PlayerImage, PlayerVideo, Team, VideoClip
 from app.models.video_clip import player_briefing, player_highlights
 from app.routers.content import ClipRead
+from app.youtube import youtube_id
 
 router = APIRouter(tags=["players"])
 
 PlayerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
-_YOUTUBE_HOSTS = {"youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com"}
-_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 MAX_PLAYER_VIDEOS = 20
 
 
 def _require_youtube(url: HttpUrl) -> HttpUrl:
-    # Shown embedded on a public page: exact host set (not endswith) and an id that VideoCard.vue can embed.
-    if url.host == "youtu.be":
-        video_id = (url.path or "").lstrip("/")
-    elif url.host in _YOUTUBE_HOSTS and url.path == "/watch":
-        video_id = parse_qs(url.query or "").get("v", [""])[0]
-    elif url.host in _YOUTUBE_HOSTS and (m := re.fullmatch(r"/(?:shorts|embed)/([^/]+)", url.path or "")):
-        video_id = m.group(1)
-    else:
-        video_id = ""
-    if not _YOUTUBE_ID.fullmatch(video_id):
+    # Shown embedded on a public page: only a video VideoCard.vue can embed.
+    if youtube_id(str(url)) is None:
         raise ValueError(f"not a YouTube video URL: {url}")
     return url
 

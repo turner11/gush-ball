@@ -4,8 +4,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 import { clipUrl, groupBySection } from '../lib/clips'
 import VideoCard from './VideoCard.vue'
 
-// Read-only clips of a game (highlights, briefing) or a player's briefing, grouped by section.
-// The `note` slot (gets the clip) lets a page replace a note with an editor.
+// Read-only clips of a game's or a player's briefing, grouped by section, one card per clip.
 const props = defineProps({ clips: { type: Array, required: true } })
 
 const groups = computed(() => groupBySection(props.clips))
@@ -49,9 +48,7 @@ onUnmounted(() => {
       <!-- one video: its card carries the section as its title -->
       <template v-if="group.clips.length === 1 && isVideo(group.clips[0])">
         <VideoCard :video="{ url: clipUrl(group.clips[0]), title: group.section ?? 'קטע' }" :level="3" />
-        <slot name="note" :clip="group.clips[0]">
-          <p v-if="group.clips[0].note" class="max-w-prose whitespace-pre-line">{{ group.clips[0].note }}</p>
-        </slot>
+        <p v-if="group.clips[0].note" class="max-w-prose whitespace-pre-line">{{ group.clips[0].note }}</p>
       </template>
       <template v-else>
         <h3 v-if="group.section" class="font-bold">{{ group.section }}</h3>
@@ -64,14 +61,10 @@ onUnmounted(() => {
               :class="activeVideo === `${i}-${j}` && 'sm:order-first sm:col-span-full'"
             >
               <VideoCard :video="{ url: clipUrl(clip), title: `${group.section ?? 'קטע'} ${j + 1}` }" :show-title="false" />
-              <slot name="note" :clip="clip">
-                <p v-if="clip.note" class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
-              </slot>
+              <p v-if="clip.note" class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
             </li>
             <li v-else class="sm:col-span-full">
-              <slot name="note" :clip="clip">
-                <p class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
-              </slot>
+              <p class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
             </li>
           </template>
         </ul>

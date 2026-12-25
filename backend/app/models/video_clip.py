@@ -4,6 +4,7 @@ from sqlalchemy import JSON, CheckConstraint, ForeignKey, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.youtube import youtube_id
 
 if TYPE_CHECKING:
     from app.models.game import Game
@@ -44,12 +45,18 @@ class VideoClip(Base):
 
 def timeline(clips: list[VideoClip], video_urls: list[str] | tuple[str, ...] = ()) -> list[VideoClip]:
     """Game order: text notes first, then by source (the game's `video_urls` order, unknown sources last), then start."""
-    order = {url: i for i, url in enumerate(video_urls)}
+    def source(url: str) -> str:
+        return youtube_id(url) or url  # one video, whichever link form
+
+    order: dict[str, int] = {}
+    for url in video_urls:
+        order.setdefault(source(url), len(order))
 
     def key(c: VideoClip) -> tuple:
         if c.source_url is None:
             return (0, 0, "", 0, c.id or 0)
-        return (1, order.get(c.source_url, len(order)), c.source_url, c.start or 0, c.id or 0)
+        video = source(c.source_url)
+        return (1, order.get(video, len(order)), video, c.start or 0, c.id or 0)
 
     return sorted(clips, key=key)
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { useInlineEditor } from '../composables/useInlineEditor'
@@ -13,9 +13,12 @@ const props = defineProps({
   teamId: { type: Number, required: true },
   studioRoute: { type: Object, required: true },
 })
-const emit = defineEmits(['updated', 'removed'])
+const emit = defineEmits(['updated', 'removed', 'editing'])
 
 const { editing, toggleEl, toggle } = useInlineEditor(ref(true))
+// `editing` tells the highlights player to hold its auto-advance while the form is open (and when this goes away).
+watch(editing, (open) => emit('editing', open))
+onBeforeUnmount(() => emit('editing', false))
 const draft = ref('')
 const error = ref('')
 

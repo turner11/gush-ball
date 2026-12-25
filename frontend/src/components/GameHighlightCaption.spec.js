@@ -7,9 +7,9 @@ import GameHighlightCaption from './GameHighlightCaption.vue'
 vi.mock('../lib/api', () => ({ apiFetch: vi.fn() }))
 
 const CLIP = { id: 7, note: 'מהפינה' }
-const mountIt = () =>
+const mountIt = (extra = {}) =>
   mount(GameHighlightCaption, {
-    props: { clip: CLIP, number: 2, teamId: 1, studioRoute: { path: '/team_a/games/5/studio' } },
+    props: { clip: CLIP, number: 2, teamId: 1, studioRoute: { path: '/team_a/games/5/studio' }, ...extra },
     global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="`${to.path}?clip=${to.query.clip}`"><slot /></a>' } } },
   })
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text)
@@ -49,6 +49,16 @@ describe('GameHighlightCaption', () => {
     await flushPromises()
     expect(document.activeElement).toBe(wrapper.get('[aria-label="עריכת כיתוב לסרטון 2"]').element)
     wrapper.unmount()
+  })
+
+  it('emits editing when the form opens, closes and unmounts', async () => {
+    const onEditing = vi.fn()
+    const wrapper = mountIt({ onEditing })
+    await button(wrapper, 'עריכת כיתוב').trigger('click')
+    await button(wrapper, 'ביטול').trigger('click')
+    await button(wrapper, 'עריכת כיתוב').trigger('click')
+    wrapper.unmount()
+    expect(onEditing.mock.calls).toEqual([[true], [false], [true], [false]])
   })
 
   it('the studio link selects this clip', () => {

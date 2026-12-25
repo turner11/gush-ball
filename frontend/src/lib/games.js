@@ -77,6 +77,16 @@ export function gameDayLabel(value) {
   return `${day} ${month}`
 }
 
+// [{ section, clips }] one group per game in the clips' order (the API sends newest game first, game-less last).
+// section: "נגד <opponent> · <day>", "כללי" for a clip without a game, null when the game isn't in `games`.
+export function groupByGame(clips, games) {
+  return [...Map.groupBy(clips, (c) => c.game_id ?? null)].map(([gameId, group]) => {
+    const game = games.find((g) => g.id === gameId)
+    const section = gameId === null ? 'כללי' : game ? `נגד ${game.opponent.name} · ${gameDayLabel(game.scheduled_at)}` : null
+    return { section, clips: group }
+  })
+}
+
 // Scorer rows (oldest game first, as the API returns them) grouped by player.
 export function scoringByPlayer(rows) {
   const byPlayer = new Map()
