@@ -9,6 +9,7 @@ import PlayerCard from '../components/PlayerCard.vue'
 import PlayerProfileForm from '../components/PlayerProfileForm.vue'
 import PlayerVideosEditor from '../components/PlayerVideosEditor.vue'
 import VideoCard from '../components/VideoCard.vue'
+import GameHighlightCaption from '../components/GameHighlightCaption.vue'
 import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
 import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
@@ -97,10 +98,27 @@ const games = ref([])
 const highlightGroups = computed(() => groupByGame(player.value?.highlights ?? [], games.value))
 const otherPlayers = computed(() => teammates.value.filter((t) => t.id !== player.value?.id))
 
+// Caption editing (#739): the API says who may (team writers and coaches); the admin preview hides it, as on the game page.
+const canEditCaption = computed(() => !!player.value?.can_edit_briefing && !previewMode.value)
+const captionSaved = ref(false)
+// Each studio lists only its own clips: go to the clip's game, or the team studio for a clip without one.
+const clipStudioRoute = (clip) =>
+  clip.game_id ? { name: 'game-studio', params: { slug: teamSlug(team.value), id: clip.game_id } } : { name: 'team-studio', params: { slug: teamSlug(team.value) } }
+// Set the note in place on every copy of the clip: replacing the briefing array would reset its video player.
+function onCaptionUpdated(updated) {
+  for (const list of [player.value.highlights, player.value.briefing]) list?.filter((c) => c.id === updated.id).forEach((c) => (c.note = updated.note))
+  captionSaved.value = true
+}
+function onCaptionEditing(open, hold) {
+  hold(open)
+  if (open) captionSaved.value = false
+}
+
 const lightbox = ref(null)
 
 async function load() {
   const id = route.params.id
+  captionSaved.value = false
   loading.value = true
   notFound.value = false
   try {
@@ -251,8 +269,22 @@ watch(() => route.params.id, load, { immediate: true })
         <div class="section-header flex-wrap">
           <h2 class="section-title">היילייטס</h2>
           <span class="badge badge-muted">{{ player.highlights.length }}</span>
+          <p v-if="canEditCaption" aria-live="polite" data-test="highlights-saved" class="ms-auto text-sm text-muted">{{ captionSaved ? 'הכיתוב נשמר' : '' }}</p>
         </div>
-        <HighlightsPlayer :groups="highlightGroups" :players="otherPlayers" />
+        <HighlightsPlayer :groups="highlightGroups" :players="otherPlayers">
+          <template v-if="canEditCaption" #note="{ clip, number, hold }">
+            <GameHighlightCaption
+              :key="clip.id"
+              :clip="clip"
+              :number="number"
+              :team-id="player.team_id"
+              :studio-route="clipStudioRoute(clip)"
+              :removable="false"
+              @editing="onCaptionEditing($event, hold)"
+              @updated="onCaptionUpdated"
+            />
+          </template>
+        </HighlightsPlayer>
       </section>
       <section v-if="videos.length || canEdit" class="space-y-2">
         <div class="section-header flex-wrap">

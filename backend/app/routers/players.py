@@ -26,6 +26,7 @@ from app.deps import (
     RequireUser,
     admin_team_ids,
     can_access_player_briefing,
+    can_edit_team_briefing,
     can_write_team,
     check_player_self_or_team_admin,
     check_team_scope,
@@ -138,6 +139,7 @@ class PlayerOut(BaseModel):
 class PlayerDetailOut(PlayerOut):
     highlights: list[ClipRead] = []  # public: H clips tagging the player, from public games (#683)
     briefing: list[ClipRead] | None = None  # None = caller may not see it; never on list payloads (#670)
+    can_edit_briefing: bool = False  # team writers and the team's coaches (#670); not on PlayerOut: the profile PATCH would reset it
 
 
 def _roster_order(player: Player) -> tuple:
@@ -316,7 +318,7 @@ def get_player(player_id: int, db: DbSession, user: OptionalUser) -> PlayerDetai
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
     public = _public_player(player, can_write_team(db, user, player.team_id))
     highlights = player_highlights(player.team.clips, player, {g.id: g for g in player.team.games if g.is_public})
-    return PlayerDetailOut(**public.model_dump(), highlights=highlights, briefing=_player_briefing(player) if can_access_player_briefing(db, user, player) else None)
+    return PlayerDetailOut(**public.model_dump(), highlights=highlights, briefing=_player_briefing(player) if can_access_player_briefing(db, user, player) else None, can_edit_briefing=can_edit_team_briefing(db, user, player.team))
 
 
 @router.post(

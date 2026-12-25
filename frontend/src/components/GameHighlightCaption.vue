@@ -12,6 +12,7 @@ const props = defineProps({
   number: { type: Number, required: true },
   teamId: { type: Number, required: true },
   studioRoute: { type: Object, required: true },
+  removable: { type: Boolean, default: true }, // the player page can fix a caption but not un-highlight
 })
 const emit = defineEmits(['updated', 'removed', 'editing'])
 
@@ -63,7 +64,7 @@ async function remove() {
       <p v-if="clip.note" class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <button ref="toggleEl" type="button" class="btn-ghost" :aria-label="`עריכת כיתוב לסרטון ${number}`" @click="startEdit">עריכת כיתוב</button>
-        <button type="button" class="btn-danger-ghost" :aria-label="`הסרת סרטון ${number} מההיילייטס`" @click="remove">הסרה מההיילייטס</button>
+        <button v-if="removable" type="button" class="btn-danger-ghost" :aria-label="`הסרת סרטון ${number} מההיילייטס`" @click="remove">הסרה מההיילייטס</button>
         <RouterLink :to="{ ...studioRoute, query: { clip: clip.id } }" class="section-link" :aria-label="`סרטון ${number} בסטודיו`">בסטודיו</RouterLink>
       </div>
     </template>

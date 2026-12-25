@@ -727,7 +727,7 @@ describe('PlayerView', () => {
     it('saving shows the new caption in the list and the briefing, and announces it', async () => {
       await setup({
         me: { username: 'a', player_ids: [3] },
-        players: { 3: { ...PLAYER, highlights: [yt(1)], briefing: [yt(1)], can_edit_briefing: true } },
+        players: { 3: { ...PLAYER, highlights: [yt(1), yt(2)], briefing: [yt(1)], can_edit_briefing: true } },
         patch: () => ({ ...yt(1, { note: 'חדש' }), team_id: 1, is_highlight: true }),
       })
       const wrapper = await open()
@@ -738,7 +738,7 @@ describe('PlayerView', () => {
       const patchCall = global.fetch.mock.calls.find((c) => c[1]?.method === 'PATCH')
       expect(patchCall[0]).toBe('/api/teams/1/clips/1')
       expect(JSON.parse(patchCall[1].body)).toEqual({ note: 'חדש' })
-      expect(wrapper.get('ul button').text()).toContain('חדש')
+      expect(wrapper.get('[aria-current]').text()).toContain('חדש')
       expect(wrapper.text().match(/חדש/g).length).toBeGreaterThanOrEqual(3) // row, caption under the player, briefing
       expect(wrapper.get('[aria-live="polite"][data-test="highlights-saved"]').text()).toBe('הכיתוב נשמר')
       expect(global.fetch.mock.calls.filter((c) => c[0] === '/api/players/3')).toHaveLength(1)
@@ -763,6 +763,7 @@ describe('PlayerView', () => {
       expect(msg()).toBe('הכיתוב נשמר')
       await wrapper.get(EDIT).trigger('click')
       expect(msg()).toBe('')
+      await button(wrapper, 'ביטול').trigger('click')
       await save()
       expect(msg()).toBe('הכיתוב נשמר')
       await wrapper.vm.$router.push('/players/4')
@@ -788,7 +789,7 @@ describe('PlayerView', () => {
       const wrapper = await open()
       const studio = (n) => wrapper.get(`[aria-label="סרטון ${n} בסטודיו"]`).attributes('href')
       expect(studio(1)).toBe('/team_a/games/5/studio?clip=1')
-      await wrapper.findAll('ul button')[1].trigger('click')
+      await button(wrapper, 'כיתוב 2').trigger('click')
       expect(studio(2)).toBe('/team_a/studio?clip=2')
     })
 
