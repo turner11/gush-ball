@@ -57,7 +57,8 @@ function timeAt(event) {
   return { seconds: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * duration.value, snap: (SNAP_PX / box.width) * duration.value }
 }
 function onDown(event) {
-  if (event.button > 0 || event.isPrimary === false) return // another button, or a second finger (pinch)
+  if (event.isPrimary === false) return onCancel() // a second finger: a pinch, not a seek
+  if (event.button > 0) return
   press = { x: event.clientX, dragging: false }
   event.currentTarget.setPointerCapture?.(event.pointerId)
 }

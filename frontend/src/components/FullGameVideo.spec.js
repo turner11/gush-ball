@@ -226,6 +226,18 @@ describe('FullGameVideo', () => {
     w.unmount()
   })
 
+  it('a pinch on the bar never seeks', async () => {
+    const { w, player } = await setup()
+    const second = { isPrimary: false, pointerId: 2 }
+    await pointer(w, 'pointerdown', { clientX: 150 })
+    await pointer(w, 'pointerdown', { clientX: 250, ...second })
+    await pointer(w, 'pointermove', { clientX: 300, ...second })
+    await pointer(w, 'pointerup', { clientX: 300, ...second })
+    await pointer(w, 'pointerup', { clientX: 150 })
+    expect(player.seekTo).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
   it('markers follow the highlights prop', async () => {
     const { w } = await setup()
     await w.setProps({ highlights: [A, B, C, { id: 4, source_url: YT, start: 100, end: 120, note: 'חדש' }] })
