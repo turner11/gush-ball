@@ -26,6 +26,7 @@ const RESPONSES = {
   '/api/teams/1/players': ROSTER,
   '/api/teams/1': { id: 1, name: 'קבוצה א', name_en: 'Team A' },
   '/api/teams/1/games/scorers': [],
+  '/api/teams/1/games': [{ id: 5, scheduled_at: '2026-01-10T18:00:00', opponent: { name: 'הפועל עבר' } }],
   '/api/teams/1/images': [
     { id: 10, title: 'אימון', url: '/t1.jpg', player_ids: [3] },
     { id: 11, title: 'אחר', url: '/other.jpg', player_ids: [4] },
@@ -569,7 +570,29 @@ describe('PlayerView', () => {
       withPlayer({ highlights: [clip] })
       const wrapper = await mountAt('/players/3')
       expect(wrapper.findAll('h2').map((h) => h.text())).toContain('היילייטס')
-      expect(wrapper.text()).toContain('שליש ראשון')
+      expect(wrapper.text()).toContain('נגד הפועל עבר')
+    })
+    it('are grouped under a heading per game', async () => {
+      withPlayer({ highlights: [clip, { ...clip, id: 2, game_id: 6, source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb' }, { ...clip, id: 3, game_id: 5 }] })
+      const wrapper = await mountAt('/players/3')
+      expect(wrapper.findAll('h3').map((h) => h.text()).filter((t) => t.startsWith('נגד'))).toEqual([expect.stringContaining('הפועל עבר')])
+      expect(wrapper.findAll('iframe')).toHaveLength(1)
+    })
+    it('labels a clip by the other tagged players, not the pages own', async () => {
+      const other = { ...clip, id: 2, source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb', player_ids: [3, 4] }
+      withPlayer({ highlights: [clip, other] })
+      const labels = (await mountAt('/players/3')).findAll('ul button').map((b) => b.text()).filter(Boolean)
+      expect(labels[0]).toContain('היילייט 1')
+      expect(labels[1]).toContain('רון שמש')
+      expect(labels[1]).not.toContain('יוסי כהן')
+    })
+    it('fetches the games only when there are highlights', async () => {
+      withPlayer({ highlights: [] })
+      await mountAt('/players/3')
+      expect(global.fetch.mock.calls.map(([u]) => u)).not.toContain('/api/teams/1/games')
+      withPlayer({ highlights: [clip] })
+      await mountAt('/players/3')
+      expect(global.fetch.mock.calls.map(([u]) => u)).toContain('/api/teams/1/games')
     })
     it('has no such section when there are none', async () => {
       withPlayer({ highlights: [] })

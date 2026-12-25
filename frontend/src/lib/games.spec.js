@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { appendFootage, homeFirst, liveStatsUrl, played, result, scoringTotals, sheetCopyUrl, teamMedia } from './games'
+import { appendFootage, groupByGame, homeFirst, liveStatsUrl, played, result, scoringTotals, sheetCopyUrl, teamMedia } from './games'
 
 describe('played', () => {
   it('needs both scores', () => {
@@ -14,6 +14,18 @@ describe('homeFirst', () => {
   it('puts the home side first', () => {
     expect(homeFirst({ is_home: true }, 'us', 'them')).toEqual(['us', 'them'])
     expect(homeFirst({ is_home: false }, 'us', 'them')).toEqual(['them', 'us'])
+  })
+})
+
+describe('groupByGame', () => {
+  const games = [{ id: 5, scheduled_at: '2026-01-10T18:00:00', opponent: { name: 'הפועל' } }]
+  it('heads each game with opponent and date, keeps API order, game-less last', () => {
+    const clips = [{ id: 1, game_id: 5 }, { id: 2, game_id: null }, { id: 3, game_id: 5 }, { id: 4, game_id: 9 }]
+    const groups = groupByGame(clips, games)
+    expect(groups.map((g) => g.clips.map((c) => c.id))).toEqual([[1, 3], [2], [4]])
+    expect(groups[0].section).toMatch(/^נגד הפועל · 10 /)
+    expect(groups[1].section).toBe('כללי')
+    expect(groups[2].section).toBeNull()
   })
 })
 
