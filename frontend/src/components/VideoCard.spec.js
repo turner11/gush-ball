@@ -67,6 +67,15 @@ describe('VideoCard', () => {
   })
 
 
+  it('emits ready with the player, on an iframe that may be started by the page', async () => {
+    const w = card('https://youtu.be/xyz')
+    await flushPromises()
+    players[0].opts.events.onReady({ target: players[0] })
+    expect(w.emitted('ready')).toEqual([[players[0]]])
+    expect(w.get('iframe').attributes('allow')).toBe('autoplay')
+    w.unmount()
+  })
+
   it('embeds YouTube urls via youtube-nocookie', () => {
     const cases = [
       ['https://www.youtube.com/watch?v=abc123', 'abc123'],
