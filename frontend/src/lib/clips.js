@@ -110,3 +110,24 @@ export function studioAction(event, jerseyPending = false) {
   const name = KEYS[code]
   return name ? { name } : null
 }
+
+// The clips cut from video `url`, a missing start read as 0, sorted by start: the markers on the full game's scrub bar (#738).
+export function videoHighlights(clips, url) {
+  const id = youtubeId(url)
+  if (!id) return []
+  return clips
+    .filter((c) => youtubeId(c.source_url) === id)
+    .map((c) => ({ ...c, start: c.start ?? 0 }))
+    .sort((a, b) => a.start - b.start)
+}
+
+// The clip nearest to `seconds`, or null when none is within `tolerance` seconds. A time inside a clip is distance 0; a tie goes to the nearer start so a clip nested in a longer one stays reachable.
+export function nearestClip(clips, seconds, tolerance) {
+  const gap = (c) => Math.max(c.start - seconds, seconds - (c.end ?? c.start), 0)
+  let best = null
+  for (const c of clips) {
+    if (gap(c) > tolerance) continue
+    if (!best || gap(c) < gap(best) || (gap(c) === gap(best) && Math.abs(c.start - seconds) < Math.abs(best.start - seconds))) best = c
+  }
+  return best
+}

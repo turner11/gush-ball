@@ -11,9 +11,9 @@ import AppIcon from './AppIcon.vue'
 // level: the heading level, so a card nests under whatever heading its page has
 // showTitle: false when a parent heading already names the card (iframe title and link label stay)
 // A changed video.url is cued in the same player (nothing plays); the exposed play(url) loads and starts a clip.
-// Emits `playing`, and `ended` once per finished clip.
+// Emits `ready` with the YT player, `playing`, and `ended` once per finished clip.
 const props = defineProps({ video: { type: Object, required: true }, level: { type: Number, default: 3 }, showTitle: { type: Boolean, default: true } })
-const emit = defineEmits(['playing', 'ended'])
+const emit = defineEmits(['ready', 'playing', 'ended'])
 
 const segment = computed(() => videoSegment(props.video.url))
 const frame = useTemplateRef('frame')
@@ -46,8 +46,9 @@ function clipOf(url) {
 watch(() => props.video.url, (url) => url !== shown && request(url, false))
 defineExpose({ play: (url) => request(url, true) })
 
-function onReady() {
+function onReady({ target }) {
   ready = true
+  emit('ready', target)
   if (!pending) return
   const { url, play } = pending
   pending = null

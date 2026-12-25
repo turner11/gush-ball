@@ -360,6 +360,16 @@ describe('GameView', () => {
       expect(toggle(preview.wrapper, 'עריכת צילומים')).toBeUndefined()
     })
 
+    it('each full-game part gets its own url and the public highlights only (#738)', async () => {
+      const second = 'https://youtu.be/lmnopqrstuv'
+      const hl = clip({ id: 1, source_url: URL, start: 10, end: 20 })
+      mockFetch(ok({ ...GAME, video_urls: [URL, second], highlights: [hl], briefing: [clip({ id: 2, source_url: URL, start: 30, end: 40 })] }))
+      const { wrapper } = await mountAt(true)
+      const parts = wrapper.findAllComponents({ name: 'FullGameVideo' })
+      expect(parts.map((p) => p.props('url'))).toEqual([URL, second])
+      for (const part of parts) expect(part.props('highlights')).toEqual([hl])
+    })
+
     it('saving updates the list and shows the saved note', async () => {
       const second = 'https://youtu.be/lmnopqrstuv'
       mockFetch(ok({ ...GAME, video_urls: [URL], can_edit_briefing: true }))
@@ -560,6 +570,7 @@ describe('GameView', () => {
       await flushPromises()
       expect(cells[1].classes()).toContain('sm:col-span-full')
       expect(cells[0].classes()).not.toContain('sm:col-span-full')
+      wrapper.unmount() // stops the blur poll, which would outlive the test environment
     })
 
     it('enlarges the second video when focus moves iframe to iframe without another blur', async () => {

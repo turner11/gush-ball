@@ -7,7 +7,7 @@ import ImageGallery from '../components/ImageGallery.vue'
 import LoadError from '../components/LoadError.vue'
 import PostCard from '../components/PostCard.vue'
 import AppIcon from '../components/AppIcon.vue'
-import VideoCard from '../components/VideoCard.vue'
+import FullGameVideo from '../components/FullGameVideo.vue'
 import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
 import GameMediaEditor from '../components/GameMediaEditor.vue'
@@ -324,7 +324,7 @@ watch([selectedTeamId, teamsLoaded, () => route.params.id], load, { immediate: t
       />
       <ol v-else-if="game.video_urls.length" class="space-y-6">
         <li v-for="(url, i) in game.video_urls" :key="url + i">
-          <VideoCard :video="{ url, title: game.video_urls.length > 1 ? `המשחק המלא – חלק ${i + 1}` : 'המשחק המלא' }" :level="3" :show-title="game.video_urls.length > 1" />
+          <FullGameVideo :url="url" :title="game.video_urls.length > 1 ? `המשחק המלא – חלק ${i + 1}` : 'המשחק המלא'" :show-title="game.video_urls.length > 1" :highlights="game.highlights" />
         </li>
       </ol>
       <p v-else class="empty-state">עדיין לא נוסף המשחק המלא.</p>

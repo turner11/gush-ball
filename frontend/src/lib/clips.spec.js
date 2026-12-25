@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clipLabel, clipsAt, clipUrl, groupBySection, momentRange, nudge, studioAction, studioPrefs } from './clips'
+import { clipLabel, clipsAt, clipUrl, groupBySection, momentRange, nearestClip, nudge, studioAction, studioPrefs, videoHighlights } from './clips'
 
 const YT = 'https://www.youtube.com/watch?v=abcdefghijk'
 
@@ -159,5 +159,35 @@ describe('clipsAt', () => {
     const open = { ...clip, end: null }
     expect(clipsAt([other, note, open], YT, 5)).toEqual([])
     expect(clipsAt([clip, note], '', 5)).toEqual([])
+  })
+})
+
+describe('videoHighlights', () => {
+  it('keeps the clips of that video across URL forms, sorted by start', () => {
+    const a = { source_url: 'https://youtu.be/abcdefghijk', start: 50, end: 60 }
+    const b = { source_url: YT, start: null, end: 5 }
+    const other = { source_url: 'https://www.youtube.com/watch?v=zzzzzzzzzzz', start: 1, end: 2 }
+    const note = { source_url: null, start: null, end: null }
+    const vimeo = { source_url: 'https://vimeo.com/123', start: 1, end: 2 }
+    expect(videoHighlights([a, b, other, note, vimeo], YT)).toEqual([{ ...b, start: 0 }, a])
+    expect(videoHighlights([a, b], '')).toEqual([])
+  })
+})
+
+describe('nearestClip', () => {
+  const a = { id: 'a', start: 100, end: 160 }
+  const b = { id: 'b', start: 300, end: null }
+  const nested = { id: 'n', start: 120, end: 130 }
+  it('picks the nearest clip within the tolerance', () => {
+    expect(nearestClip([a, b], 130, 10)).toBe(a) // inside
+    expect(nearestClip([a, b], 165, 10)).toBe(a) // near the end edge
+    expect(nearestClip([a, b], 95, 10)).toBe(a) // near the start edge
+    expect(nearestClip([a, b], 200, 10)).toBeNull() // beyond the tolerance
+    expect(nearestClip([a, b], 305, 10)).toBe(b) // no end: counts as a point
+    expect(nearestClip([], 5, 10)).toBeNull()
+  })
+  it('keeps a clip nested in a longer one reachable', () => {
+    expect(nearestClip([a, nested], 125, 10)).toBe(nested) // both inside: the nearer start
+    expect(nearestClip([a, nested], 105, 10)).toBe(a)
   })
 })
