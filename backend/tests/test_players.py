@@ -85,6 +85,7 @@ def test_patch_player_partial_update(admin_client: TestClient, team: Team) -> No
     body = response.json()
     assert body["jersey_number"] == 9
     assert body["name"] == "Dana"
+    assert "can_edit_briefing" not in body  # detail-only: the page merges this response over its player
 
     unauth_response = TestClient(app).patch(
         f"/teams/{team.id}/players/{player_id}", json={"jersey_number": 1}
@@ -788,20 +789,20 @@ def _p_clip(db: Session, team: Team, player_ids: list[int], game: Game | None = 
 
 
 @pytest.mark.parametrize(
-    ("who", "sees"),
+    ("who", "sees", "edits"),
     [
-        ("anonymous", False),
-        ("member:teammate", False),
-        ("admin:other_team", False),
-        ("pending:linked", False),
-        ("member:linked", True),
-        ("admin:own", True),
-        ("admin:club", True),
-        ("full admin", True),
+        ("anonymous", False, False),
+        ("member:teammate", False, False),
+        ("admin:other_team", False, False),
+        ("pending:linked", False, False),
+        ("member:linked", True, False),  # sees the briefing but may not edit its captions
+        ("admin:own", True, True),
+        ("admin:club", True, True),
+        ("full admin", True, True),
     ],
 )
 def test_get_player_briefing_visibility(
-    client: TestClient, db_session: Session, own_team: Team, other_team: Team, who: str, sees: bool
+    client: TestClient, db_session: Session, own_team: Team, other_team: Team, who: str, sees: bool, edits: bool
 ) -> None:
     own_team.club = "Gush"
     db_session.commit()
@@ -827,8 +828,10 @@ def test_get_player_briefing_visibility(
     elif who != "anonymous":
         _login_user(client, db_session, "viewer", logins[who])
 
-    got = client.get(f"/players/{player.id}").json()["briefing"]
+    body = client.get(f"/players/{player.id}").json()
+    got = body["briefing"]
     assert (None if got is None else [c["section"] for c in got]) == (["mine"] if sees else None)
+    assert body["can_edit_briefing"] is edits
     roster = client.get(f"/teams/{own_team.id}/players").json()
     assert roster and all("briefing" not in p for p in roster)
 
@@ -859,8 +862,12 @@ def test_coach_of_same_team_sees_tagged_briefing_only(
     mate = _player(db_session, own_team, "Mate", number=6)
     foreign = _player(db_session, other_team, "Foreign")
     _p_clip(db_session, own_team, [mate.id], section="x")
-    assert [c["section"] for c in client.get(f"/players/{mate.id}").json()["briefing"]] == ["x"]
-    assert client.get(f"/players/{foreign.id}").json()["briefing"] is None
+    own = client.get(f"/players/{mate.id}").json()
+    assert [c["section"] for c in own["briefing"]] == ["x"]
+    assert own["can_edit_briefing"] is True
+    away = client.get(f"/players/{foreign.id}").json()
+    assert away["briefing"] is None
+    assert away["can_edit_briefing"] is False
     # the coach right is briefing-only
     assert client.patch(f"/teams/{own_team.id}/players/{mate.id}", json={"name": "X"}).status_code == 403
 
@@ -877,7 +884,9 @@ def test_coach_of_another_team_and_plain_teammate_get_no_briefing(
     db_session.commit()
     for name in ("away", "plain"):
         assert client.post("/auth/login", json={"username": name, "password": "password123"}).status_code == 200
-        assert client.get(f"/players/{mate.id}").json()["briefing"] is None
+        body = client.get(f"/players/{mate.id}").json()
+        assert body["briefing"] is None
+        assert body["can_edit_briefing"] is False
         client.post("/auth/logout")
 
 

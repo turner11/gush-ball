@@ -962,6 +962,21 @@ def test_game_clips_in_timeline_order(admin_client: TestClient, db_session: Sess
     assert [(c["source_url"], c["start"]) for c in got] == [(None, None), (first, 10), (first, 50), (second, 5)]
 
 
+def test_timeline_orders_one_video_by_start_across_url_forms(admin_client: TestClient, db_session: Session) -> None:
+    team = _make_team(db_session)
+    game = _make_game(db_session, team)
+    game.video_urls = ["https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://www.youtube.com/watch?v=bbbbbbbbbbb"]
+    for url, start in (
+        ("https://youtu.be/aaaaaaaaaaa", 50),
+        ("https://www.youtube.com/watch?v=aaaaaaaaaaa", 10),
+        ("https://youtu.be/aaaaaaaaaaa?si=share", 90),
+        ("https://www.youtube.com/shorts/bbbbbbbbbbb", 5),
+    ):
+        _clip(db_session, team, game, is_highlight=True, source_url=url, start=start)
+    got = admin_client.get(f"/teams/{team.id}/games/{game.id}").json()["highlights"]
+    assert [c["start"] for c in got] == [10, 50, 90, 5]
+
+
 def test_delete_game_deletes_its_clips(admin_client: TestClient, db_session: Session) -> None:
     team = _make_team(db_session)
     game = _make_game(db_session, team)

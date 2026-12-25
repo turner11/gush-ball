@@ -4,16 +4,20 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import ImageLightbox from '../components/ImageLightbox.vue'
 import LineChart from '../components/LineChart.vue'
+import ClipUnavailable from '../components/ClipUnavailable.vue'
 import LoadError from '../components/LoadError.vue'
 import PlayerCard from '../components/PlayerCard.vue'
 import PlayerProfileForm from '../components/PlayerProfileForm.vue'
 import PlayerVideosEditor from '../components/PlayerVideosEditor.vue'
 import VideoCard from '../components/VideoCard.vue'
+import GameHighlightCaption from '../components/GameHighlightCaption.vue'
+import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
 import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
+import { useClipLink } from '../composables/useClipLink'
 import { teamSlug } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
-import { gameDayLabel, scoringByPlayer } from '../lib/games'
+import { gameDayLabel, groupByGame, scoringByPlayer } from '../lib/games'
 import { pageTitle, playerJsonLd, setJsonLd } from '../lib/head'
 import { avatarImg, onPlayerImgError } from '../lib/playerPhoto'
 
@@ -59,6 +63,13 @@ const player = ref(null)
 const canSeeBriefing = computed(() => !!player.value?.briefing && !!viewer.value && (!previewMode.value || isMine.value))
 const team = ref(null)
 const loading = ref(true)
+// A shared ?clip= link: ready once this route's player has loaded. On player -> player the old player is still in `player` meanwhile.
+const { target, missing } = useClipLink(() =>
+  !loading.value && player.value?.id === Number(route.params.id)
+    ? { highlights: player.value.highlights ?? [], briefing: canSeeBriefing.value ? player.value.briefing : [] }
+    : null,
+)
+const linked = (list) => (target.value?.list === list ? target.value.id : null)
 const notFound = ref(false)
 // Own first photo only: tagged team images aren't portraits and carry no face focus.
 const avatar = computed(() => player.value?.images?.[0])
@@ -91,25 +102,49 @@ const neighbours = computed(() => {
   return i === -1 ? {} : { prev: teammates.value[i - 1], next: teammates.value[i + 1] }
 })
 
+// The player's highlights, one group per game. Labelled by the *other* tagged players: this page's own player would repeat on every row.
+const games = ref([])
+const highlightGroups = computed(() => groupByGame(player.value?.highlights ?? [], games.value))
+const otherPlayers = computed(() => teammates.value.filter((t) => t.id !== player.value?.id))
+
+// Caption editing (#739): the API says who may (team writers and coaches); the admin preview hides it, as on the game page.
+const canEditCaption = computed(() => !!player.value?.can_edit_briefing && !previewMode.value)
+const captionSaved = ref(false)
+// Each studio lists only its own clips: go to the clip's game, or the team studio for a clip without one.
+const clipStudioRoute = (clip) =>
+  clip.game_id ? { name: 'game-studio', params: { slug: teamSlug(team.value), id: clip.game_id } } : { name: 'team-studio', params: { slug: teamSlug(team.value) } }
+// Set the note in place on every copy of the clip: replacing the briefing array would reset its video player.
+function onCaptionUpdated(updated) {
+  for (const list of [player.value.highlights, player.value.briefing]) list?.filter((c) => c.id === updated.id).forEach((c) => (c.note = updated.note))
+  captionSaved.value = true
+}
+function onCaptionEditing(open, hold) {
+  hold(open)
+  if (open) captionSaved.value = false
+}
+
 const lightbox = ref(null)
 
 async function load() {
   const id = route.params.id
+  captionSaved.value = false
   loading.value = true
   notFound.value = false
   try {
     const p = await apiFetch(`/players/${id}`)
-    const [t, teamImages, teamVideos, teamPlayers, scorerRows] = await Promise.all([
+    const [t, teamImages, teamVideos, teamPlayers, scorerRows, teamGames] = await Promise.all([
       apiFetch(`/teams/${p.team_id}`),
       apiFetch(`/teams/${p.team_id}/images`),
       apiFetch(`/teams/${p.team_id}/videos`),
       apiFetch(`/teams/${p.team_id}/players`),
       apiFetch(`/teams/${p.team_id}/games/scorers`),
+      p.highlights?.length ? apiFetch(`/teams/${p.team_id}/games`).catch(() => []) : [], // only to head the highlights per game
     ])
     if (id !== route.params.id) return // navigated away mid-load: don't clobber the new page's title/JSON-LD
     taggedImages.value = taggedNewestFirst(teamImages, p.id)
     taggedVideos.value = taggedNewestFirst(teamVideos, p.id)
     teammates.value = teamPlayers
+    games.value = teamGames
     scoring.value = scoringByPlayer(scorerRows).get(p.id) ?? []
     player.value = p
     team.value = t
@@ -141,6 +176,7 @@ watch(() => route.params.id, load, { immediate: true })
       </div>
     </div>
     <template v-else-if="player">
+      <ClipUnavailable v-if="missing" />
       <header class="card flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:gap-8 sm:text-start">
         <div class="size-28 shrink-0 overflow-hidden rounded-full ring-4 ring-sunken sm:size-40">
           <img
@@ -191,7 +227,7 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p class="text-sm text-muted">גלוי רק לשחקן, למאמנים ולמנהלי הקבוצה</p>
         <p v-if="!player.briefing.length" class="empty-state">עדיין אין תדריך וידאו.</p>
-        <VideoClips v-else :clips="player.briefing" />
+        <VideoClips v-else :clips="player.briefing" :linked-id="linked('briefing')" />
       </section>
       <section v-if="scoring.length" class="card space-y-4">
         <h2 class="section-title">סטטיסטיקה</h2>
@@ -239,9 +275,26 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p v-else class="text-sm text-muted">אין תמונות עדיין.</p>
       </section>
-      <section v-if="player.highlights?.length" class="space-y-2">
-        <h2 class="section-title">היילייטס</h2>
-        <VideoClips :clips="player.highlights" />
+      <section v-if="player.highlights?.length" class="card space-y-3">
+        <div class="section-header flex-wrap">
+          <h2 class="section-title">היילייטס</h2>
+          <span class="badge badge-muted">{{ player.highlights.length }}</span>
+          <p v-if="canEditCaption" aria-live="polite" data-test="highlights-saved" class="ms-auto text-sm text-muted">{{ captionSaved ? 'הכיתוב נשמר' : '' }}</p>
+        </div>
+        <HighlightsPlayer :groups="highlightGroups" :players="otherPlayers" :linked-id="linked('highlight')">
+          <template v-if="canEditCaption" #note="{ clip, number, hold }">
+            <GameHighlightCaption
+              :key="clip.id"
+              :clip="clip"
+              :number="number"
+              :team-id="player.team_id"
+              :studio-route="clipStudioRoute(clip)"
+              :removable="false"
+              @editing="onCaptionEditing($event, hold)"
+              @updated="onCaptionUpdated"
+            />
+          </template>
+        </HighlightsPlayer>
       </section>
       <section v-if="videos.length || canEdit" class="space-y-2">
         <div class="section-header flex-wrap">

@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../composables/useAuth'
 import PlayerView from './PlayerView.vue'
@@ -26,6 +26,7 @@ const RESPONSES = {
   '/api/teams/1/players': ROSTER,
   '/api/teams/1': { id: 1, name: 'קבוצה א', name_en: 'Team A' },
   '/api/teams/1/games/scorers': [],
+  '/api/teams/1/games': [{ id: 5, scheduled_at: '2026-01-10T18:00:00', opponent: { name: 'הפועל עבר' } }],
   '/api/teams/1/images': [
     { id: 10, title: 'אימון', url: '/t1.jpg', player_ids: [3] },
     { id: 11, title: 'אחר', url: '/other.jpg', player_ids: [4] },
@@ -44,9 +45,12 @@ async function mountAt(path, options = {}) {
     history: createWebHistory(),
     routes: [
       { path: '/players/:id', component: PlayerView },
+      { path: '/admin/login', name: 'admin-login', component: { template: '<div/>' } },
       { path: '/teams', name: 'teams', component: { template: '<div/>' } },
       { path: '/:slug/roster', name: 'roster', component: { template: '<div/>' } },
       { path: '/:slug/admin/players', name: 'admin-players', component: { template: '<div/>' } },
+      { path: '/:slug/games/:id/studio', name: 'game-studio', component: { template: '<div/>' } },
+      { path: '/:slug/studio', name: 'team-studio', component: { template: '<div/>' } },
       { path: '/:slug', name: 'team-home', component: { template: '<div/>' } },
     ],
   })
@@ -64,8 +68,16 @@ const withPlayer = (overrides) => {
   )
 }
 
+let scrollIntoView
 describe('PlayerView', () => {
-  afterEach(() => vi.restoreAllMocks())
+  beforeEach(() => {
+    scrollIntoView = Element.prototype.scrollIntoView = vi.fn()
+  })
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
 
   it('a coach shows מאמן instead of a jersey number', async () => {
     withPlayer({ is_coach: true, jersey_number: null })
@@ -569,7 +581,65 @@ describe('PlayerView', () => {
       withPlayer({ highlights: [clip] })
       const wrapper = await mountAt('/players/3')
       expect(wrapper.findAll('h2').map((h) => h.text())).toContain('היילייטס')
-      expect(wrapper.text()).toContain('שליש ראשון')
+      expect(wrapper.text()).toContain('נגד הפועל עבר')
+    })
+    it('are grouped under a heading per game', async () => {
+      withPlayer({ highlights: [clip, { ...clip, id: 2, game_id: 6, source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb' }, { ...clip, id: 3, game_id: 5 }] })
+      const wrapper = await mountAt('/players/3')
+      expect(wrapper.findAll('h3').map((h) => h.text()).filter((t) => t.startsWith('נגד'))).toEqual([expect.stringContaining('הפועל עבר')])
+      expect(wrapper.findAll('iframe')).toHaveLength(1)
+    })
+    it('labels a clip by the other tagged players, not the pages own', async () => {
+      const other = { ...clip, id: 2, source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb', player_ids: [3, 4] }
+      withPlayer({ highlights: [clip, other] })
+      const labels = (await mountAt('/players/3')).findAll('ul button').map((b) => b.text()).filter(Boolean)
+      expect(labels[0]).toContain('היילייט 1')
+      expect(labels[1]).toContain('רון שמש')
+      expect(labels[1]).not.toContain('יוסי כהן')
+    })
+    it('?clip= selects the highlight', async () => {
+      withPlayer({ highlights: [clip, { ...clip, id: 2, source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb' }] })
+      const wrapper = await mountAt('/players/3?clip=2', { attachTo: document.body })
+      expect(wrapper.get('iframe').attributes('src')).toContain('bbbbbbbbbbb')
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['highlight-2'])
+      wrapper.unmount()
+    })
+    it('an anonymous visitor gets the message', async () => {
+      withPlayer({ highlights: [clip] })
+      useAuth().user.value = null
+      useAuth().checked.value = true
+      const wrapper = await mountAt('/players/3?clip=99', { attachTo: document.body })
+      expect(wrapper.get('[data-test="clip-unavailable"]').text()).toContain('התחברו')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+    it('moving to another player reveals the clip there, not on the old page', async () => {
+      const both = { ...clip, player_ids: [3, 4] }
+      const base = okFetch()
+      let release
+      const gate = new Promise((resolve) => (release = resolve))
+      const respond = (body) => Promise.resolve({ ok: true, status: 200, json: async () => body })
+      global.fetch = vi.fn((url) =>
+        url === '/api/players/3' ? respond({ ...PLAYER, highlights: [both] })
+          : url === '/api/players/4' ? gate.then(() => respond({ ...PLAYER, id: 4, name: 'רון שמש', highlights: [both] }))
+          : base(url),
+      )
+      const wrapper = await mountAt('/players/3', { attachTo: document.body })
+      await wrapper.vm.$router.push('/players/4?clip=1')
+      await flushPromises()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      release()
+      await flushPromises()
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['highlight-1'])
+      wrapper.unmount()
+    })
+    it('fetches the games only when there are highlights', async () => {
+      withPlayer({ highlights: [] })
+      await mountAt('/players/3')
+      expect(global.fetch.mock.calls.map(([u]) => u)).not.toContain('/api/teams/1/games')
+      withPlayer({ highlights: [clip] })
+      await mountAt('/players/3')
+      expect(global.fetch.mock.calls.map(([u]) => u)).toContain('/api/teams/1/games')
     })
     it('has no such section when there are none', async () => {
       withPlayer({ highlights: [] })
@@ -623,6 +693,14 @@ describe('PlayerView', () => {
       expect(global.fetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(false)
     })
 
+    it('?clip= marks the personal briefing clip for the linked player', async () => {
+      await signInWith(ITEMS)
+      const wrapper = await mountAt('/players/3?clip=1', { attachTo: document.body })
+      expect(wrapper.get('#briefing-1').classes()).toContain('ring-2')
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['briefing-1'])
+      wrapper.unmount()
+    })
+
     it('a profile save keeps the briefing', async () => {
       await signInWith(ITEMS)
       const wrapper = await mountAt('/players/3')
@@ -630,6 +708,166 @@ describe('PlayerView', () => {
       wrapper.findComponent({ name: 'PlayerProfileForm' }).vm.$emit('saved', { ...PLAYER, images: [], videos: [] })
       await flushPromises()
       expect(wrapper.text()).toContain(TITLE)
+    })
+
+    it('a profile save keeps the caption editor (#739)', async () => {
+      const base = okFetch()
+      const clip = { id: 1, game_id: 5, section: null, note: 'כיתוב', source_url: 'https://www.youtube.com/watch?v=abcdefghijk', start: null, end: null, player_ids: [3] }
+      global.fetch = vi.fn((url, options) =>
+        url === '/api/auth/me' ? Promise.resolve({ ok: true, status: 200, json: async () => ({ username: 'a', player_ids: [3] }) })
+          : url === '/api/players/3' ? Promise.resolve({ ok: true, status: 200, json: async () => ({ ...PLAYER, highlights: [clip], can_edit_briefing: true }) })
+          : base(url, options),
+      )
+      await useAuth().checkSession()
+      const wrapper = await mountAt('/players/3')
+      await wrapper.find('[aria-controls="profile-form"]').trigger('click')
+      wrapper.findComponent({ name: 'PlayerProfileForm' }).vm.$emit('saved', { ...PLAYER, images: [], videos: [] })
+      await flushPromises()
+      expect(wrapper.find('[aria-label="עריכת כיתוב לסרטון 1"]').exists()).toBe(true)
+      wrapper.unmount()
+    })
+  })
+
+  describe('highlight captions (#739)', () => {
+    const yt = (id, extra = {}) => ({ id, game_id: 5, section: null, note: `כיתוב ${id}`, source_url: `https://www.youtube.com/watch?v=${String(id).repeat(11)}`, start: null, end: null, player_ids: [3], ...extra })
+    const respond = (body) => Promise.resolve({ ok: true, status: 200, json: async () => body })
+    const EDIT = '[aria-label="עריכת כיתוב לסרטון 1"]'
+    const mounted = []
+    afterEach(() => {
+      mounted.splice(0).forEach((w) => w.unmount())
+    })
+    // `players` maps a player id to its payload; unknown ids fall back to the base mock.
+    const setup = async ({ players = {}, me = null, patch } = {}) => {
+      const base = okFetch()
+      global.fetch = vi.fn((url, options) => {
+        if (url === '/api/auth/me') return me ? respond(me) : Promise.resolve({ ok: false, status: 401, statusText: 'Unauthorized', json: async () => ({}) })
+        const id = /^\/api\/players\/(\d+)$/.exec(url)?.[1]
+        if (id && players[id]) return respond(players[id])
+        if (options?.method === 'PATCH') return respond(patch(url, options))
+        return base(url, options)
+      })
+      await useAuth().checkSession()
+    }
+    const open = async (path = '/players/3') => {
+      const wrapper = await mountAt(path, { attachTo: document.body })
+      mounted.push(wrapper)
+      return wrapper
+    }
+    const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text)
+
+    it('the caption editor needs can_edit_briefing and has no remove button', async () => {
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1)], can_edit_briefing: true } } })
+      const editor = await open()
+      expect(editor.find(EDIT).exists()).toBe(true)
+      expect(editor.text()).not.toContain('הסרה מההיילייטס')
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1)], briefing: [yt(1)], can_edit_briefing: false } }, me: { username: 'a', player_ids: [3] } })
+      const reader = await open()
+      expect(reader.find(EDIT).exists()).toBe(false)
+      expect(reader.text()).toContain('כיתוב 1')
+    })
+
+    it('the admin preview hides the caption editor', async () => {
+      const { previewMode } = await import('../composables/useAuth')
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1)], can_edit_briefing: true } } })
+      previewMode.value = 'member'
+      try {
+        expect((await open()).find(EDIT).exists()).toBe(false)
+      } finally {
+        previewMode.value = null
+      }
+    })
+
+    it('saving shows the new caption in the list and the briefing, and announces it', async () => {
+      await setup({
+        me: { username: 'a', player_ids: [3] },
+        players: { 3: { ...PLAYER, highlights: [yt(1), yt(2)], briefing: [yt(1)], can_edit_briefing: true } },
+        patch: () => ({ ...yt(1, { note: 'חדש' }), team_id: 1, is_highlight: true }),
+      })
+      const wrapper = await open()
+      await wrapper.get(EDIT).trigger('click')
+      await wrapper.get('textarea').setValue('חדש')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      const patchCall = global.fetch.mock.calls.find((c) => c[1]?.method === 'PATCH')
+      expect(patchCall[0]).toBe('/api/teams/1/clips/1')
+      expect(JSON.parse(patchCall[1].body)).toEqual({ note: 'חדש' })
+      expect(wrapper.get('[aria-current]').text()).toContain('חדש')
+      expect(wrapper.text().match(/חדש/g).length).toBeGreaterThanOrEqual(3) // row, caption under the player, briefing
+      expect(wrapper.get('[aria-live="polite"][data-test="highlights-saved"]').text()).toBe('הכיתוב נשמר')
+      expect(global.fetch.mock.calls.filter((c) => c[0] === '/api/players/3')).toHaveLength(1)
+    })
+
+    it('the saved message clears when the form reopens and on another player', async () => {
+      await setup({
+        players: {
+          3: { ...PLAYER, highlights: [yt(1)], can_edit_briefing: true },
+          4: { ...PLAYER, id: 4, highlights: [yt(1)], can_edit_briefing: true },
+        },
+        patch: () => ({ ...yt(1, { note: 'חדש' }), team_id: 1 }),
+      })
+      const wrapper = await open()
+      const msg = () => wrapper.get('[data-test="highlights-saved"]').text()
+      const save = async () => {
+        await wrapper.get(EDIT).trigger('click')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+      }
+      await save()
+      expect(msg()).toBe('הכיתוב נשמר')
+      await wrapper.get(EDIT).trigger('click')
+      expect(msg()).toBe('')
+      await button(wrapper, 'ביטול').trigger('click')
+      await save()
+      expect(msg()).toBe('הכיתוב נשמר')
+      await wrapper.vm.$router.push('/players/4')
+      await flushPromises()
+      expect(msg()).toBe('')
+    })
+
+    it('switching rows drops an open caption form without saving it', async () => {
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1), yt(2)], can_edit_briefing: true } } })
+      const wrapper = await open()
+      await wrapper.get(EDIT).trigger('click')
+      await wrapper.get('textarea').setValue('טיוטה')
+      await button(wrapper, 'כיתוב 2').trigger('click')
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(global.fetch.mock.calls.some((c) => c[1]?.method === 'PATCH')).toBe(false)
+    })
+
+    it('an open caption form holds the advance', async () => {
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1), yt(2)], can_edit_briefing: true } } })
+      const wrapper = await open()
+      const current = () => wrapper.get('[aria-current]').text()
+      await wrapper.get(EDIT).trigger('click')
+      wrapper.findComponent({ name: 'VideoCard' }).vm.$emit('ended')
+      await flushPromises()
+      expect(current()).toContain('כיתוב 1')
+      await button(wrapper, 'ביטול').trigger('click')
+      await flushPromises()
+      expect(current()).toContain('כיתוב 2')
+    })
+
+    it("the studio link goes to the clip's own game, or the team studio without a game", async () => {
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1), yt(2, { game_id: null })], can_edit_briefing: true } } })
+      const wrapper = await open()
+      const studio = (n) => wrapper.get(`[aria-label="סרטון ${n} בסטודיו"]`).attributes('href')
+      expect(studio(1)).toBe('/team_a/games/5/studio?clip=1')
+      await button(wrapper, 'כיתוב 2').trigger('click')
+      expect(studio(2)).toBe('/team_a/studio?clip=2')
+    })
+
+    it("the editor on a page reused for another player follows that player's flag", async () => {
+      await setup({
+        players: {
+          3: { ...PLAYER, highlights: [yt(1)], can_edit_briefing: true },
+          4: { ...PLAYER, id: 4, highlights: [yt(1)], can_edit_briefing: false },
+        },
+      })
+      const wrapper = await open()
+      expect(wrapper.find(EDIT).exists()).toBe(true)
+      await wrapper.vm.$router.push('/players/4')
+      await flushPromises()
+      expect(wrapper.find(EDIT).exists()).toBe(false)
     })
   })
 

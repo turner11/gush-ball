@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import VideoClips from './VideoClips.vue'
@@ -40,19 +40,37 @@ describe('VideoClips', () => {
     expect(wrapper.get('a').attributes('href')).toBe('https://vimeo.com/1')
   })
 
-  it('the note slot replaces each clip\'s note and gets the clip', () => {
+  it('every clip can be shared and the linked one is marked', () => {
     const wrapper = mount(VideoClips, {
       props: {
+        linkedId: 3,
         clips: [
-          clip({ id: 1, section: 'x', source_url: yt('a'), note: 'one' }),
-          clip({ id: 2, section: 'y', source_url: yt('b') }),
-          clip({ id: 3, section: 'y', source_url: yt('c') }),
-          clip({ id: 4, section: 'y', note: 'text' }),
+          clip({ id: 1, section: 'סל', source_url: yt('a') }),
+          clip({ id: 2, section: 'הגנה', source_url: yt('b') }),
+          clip({ id: 3, section: 'הגנה', source_url: yt('c') }),
+          clip({ id: 4, section: 'הערות', note: 'טקסט' }),
         ],
       },
-      slots: { note: '<template #note="{ clip }"><b class="slot">{{ clip.id }}</b></template>' },
     })
-    expect(wrapper.findAll('b.slot').map((b) => b.text())).toEqual(['1', '2', '3', '4'])
-    expect(wrapper.find('p.whitespace-pre-line').exists()).toBe(false)
+    const buttons = wrapper.findAllComponents({ name: 'ShareClipButton' })
+    expect(buttons.map((b) => b.props('clipId'))).toEqual([1, 2, 3, 4])
+    expect(buttons.map((b) => b.get('button').attributes('aria-label'))).toEqual(['שיתוף סל', 'שיתוף הגנה 1', 'שיתוף הגנה 2', 'שיתוף הערות'])
+    const el = (id) => wrapper.get(`#briefing-${id}`)
+    expect(el(3).attributes('tabindex')).toBe('-1')
+    expect(el(3).classes()).toContain('ring-2')
+    for (const id of [1, 2, 4]) expect(el(id).classes()).not.toContain('ring-2')
+  })
+
+  it('focus on a button does not enlarge its video when the window blurs', async () => {
+    const wrapper = mount(VideoClips, {
+      attachTo: document.body,
+      props: { clips: [clip({ id: 1, section: 'א', source_url: yt('a') }), clip({ id: 2, section: 'א', source_url: yt('b') })] },
+    })
+    const cells = wrapper.findAll('[data-video-key]')
+    cells[1].get('button').element.focus()
+    window.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(cells[1].classes()).not.toContain('sm:col-span-full')
+    wrapper.unmount() // stops the blur poll
   })
 })

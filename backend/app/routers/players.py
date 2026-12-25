@@ -1,7 +1,5 @@
-import re
 from datetime import UTC, date, datetime
 from typing import Annotated
-from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, status
@@ -28,6 +26,7 @@ from app.deps import (
     RequireUser,
     admin_team_ids,
     can_access_player_briefing,
+    can_edit_team_briefing,
     can_write_team,
     check_player_self_or_team_admin,
     check_team_scope,
@@ -38,27 +37,18 @@ from app.deps import (
 from app.models import AdminUser, Player, PlayerImage, PlayerVideo, Team, VideoClip
 from app.models.video_clip import player_briefing, player_highlights
 from app.routers.content import ClipRead
+from app.youtube import youtube_id
 
 router = APIRouter(tags=["players"])
 
 PlayerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
-_YOUTUBE_HOSTS = {"youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com"}
-_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 MAX_PLAYER_VIDEOS = 20
 
 
 def _require_youtube(url: HttpUrl) -> HttpUrl:
-    # Shown embedded on a public page: exact host set (not endswith) and an id that VideoCard.vue can embed.
-    if url.host == "youtu.be":
-        video_id = (url.path or "").lstrip("/")
-    elif url.host in _YOUTUBE_HOSTS and url.path == "/watch":
-        video_id = parse_qs(url.query or "").get("v", [""])[0]
-    elif url.host in _YOUTUBE_HOSTS and (m := re.fullmatch(r"/(?:shorts|embed)/([^/]+)", url.path or "")):
-        video_id = m.group(1)
-    else:
-        video_id = ""
-    if not _YOUTUBE_ID.fullmatch(video_id):
+    # Shown embedded on a public page: only a video VideoCard.vue can embed.
+    if youtube_id(str(url)) is None:
         raise ValueError(f"not a YouTube video URL: {url}")
     return url
 
@@ -149,6 +139,7 @@ class PlayerOut(BaseModel):
 class PlayerDetailOut(PlayerOut):
     highlights: list[ClipRead] = []  # public: H clips tagging the player, from public games (#683)
     briefing: list[ClipRead] | None = None  # None = caller may not see it; never on list payloads (#670)
+    can_edit_briefing: bool = False  # team writers and the team's coaches (#670); not on PlayerOut: the profile PATCH would reset it
 
 
 def _roster_order(player: Player) -> tuple:
@@ -327,7 +318,7 @@ def get_player(player_id: int, db: DbSession, user: OptionalUser) -> PlayerDetai
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
     public = _public_player(player, can_write_team(db, user, player.team_id))
     highlights = player_highlights(player.team.clips, player, {g.id: g for g in player.team.games if g.is_public})
-    return PlayerDetailOut(**public.model_dump(), highlights=highlights, briefing=_player_briefing(player) if can_access_player_briefing(db, user, player) else None)
+    return PlayerDetailOut(**public.model_dump(), highlights=highlights, briefing=_player_briefing(player) if can_access_player_briefing(db, user, player) else None, can_edit_briefing=can_edit_team_briefing(db, user, player.team))
 
 
 @router.post(
