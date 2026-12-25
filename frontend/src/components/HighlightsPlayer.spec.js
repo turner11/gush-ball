@@ -199,4 +199,49 @@ describe('HighlightsPlayer', () => {
     expect(document.activeElement).toBe(w.get('#in-note').element)
     w.unmount()
   })
+
+  it('linkedId starts on that clip, cued', async () => {
+    const w = await mountIt([{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 }), yt('c', { id: 3 })] }], { props: { groups: [{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 }), yt('c', { id: 3 })] }], linkedId: 3 } })
+    expect(w.get('iframe').attributes('src')).toContain('cxxxxxxxxxx')
+    expect(current(w).text()).toContain('היילייט 3')
+    expect(players[0].loadVideoById).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('a changed linkedId cues the clip; a later row click is not undone by new groups', async () => {
+    const clips = [yt('a', { id: 1 }), yt('b', { id: 2 }), yt('c', { id: 3 })]
+    const w = await mountIt([{ section: null, clips }])
+    await w.setProps({ linkedId: 2 })
+    expect(players[0].cueVideoById).toHaveBeenLastCalledWith({ videoId: 'bxxxxxxxxxx', startSeconds: 0 })
+    expect(players[0].loadVideoById).not.toHaveBeenCalled()
+    expect(rows(w)[1].attributes('aria-current')).toBe('true')
+    await rows(w)[2].trigger('click')
+    await w.setProps({ groups: [{ section: null, clips: [...clips] }] })
+    expect(rows(w)[2].attributes('aria-current')).toBe('true')
+    w.unmount()
+  })
+
+  it('the share button follows the current clip', async () => {
+    history.replaceState({}, '', '/players/3')
+    const w = await mountIt([{ section: null, clips: [yt('a', { id: 11 }), yt('b', { id: 12 })] }])
+    const share = () => w.getComponent({ name: 'ShareClipButton' })
+    expect(share().props('clipId')).toBe(11)
+    expect(share().get('button').attributes('aria-label')).toBe('שיתוף היילייט 1')
+    await rows(w)[1].trigger('click')
+    expect(share().props('clipId')).toBe(12)
+    expect(share().get('button').attributes('aria-label')).toBe('שיתוף היילייט 2')
+    expect(w.get('#highlight-12').attributes('tabindex')).toBe('-1')
+    w.unmount()
+  })
+
+  it('a clip that cannot play has its own share button and is marked when linked', async () => {
+    const groups = [{ section: null, clips: [yt('a', { id: 1 }), yt('v', { id: 2, source_url: 'https://vimeo.com/1' })] }]
+    const w = await mountIt(groups, { props: { groups, linkedId: 2 } })
+    const own = w.get('#highlight-2')
+    expect(own.classes()).toContain('ring-2')
+    expect(own.attributes('aria-current')).toBeUndefined()
+    expect(own.getComponent({ name: 'ShareClipButton' }).props('clipId')).toBe(2)
+    expect(current(w).text()).toContain('היילייט 1')
+    w.unmount()
+  })
 })
