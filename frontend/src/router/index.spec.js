@@ -8,6 +8,28 @@ describe('router titles', () => {
   })
 })
 
+describe('router scrollBehavior', () => {
+  it('keeps the saved position on the route and leaves a same-page ?clip= to the page', async () => {
+    vi.resetModules()
+    const { default: router } = await import('./index.js')
+    const scroll = router.options.scrollBehavior
+    const at = (path, query = {}, hash = '') => ({ path, query, hash, meta: {} })
+
+    const back = at('/team_a/games/5')
+    expect(scroll(back, at('/team_a/schedule'), { left: 0, top: 480 })).toEqual({ left: 0, top: 480 })
+    expect(back.meta.savedScroll).toEqual({ left: 0, top: 480 })
+
+    const fresh = at('/team_a/games/5')
+    expect(scroll(fresh, at('/team_a/schedule'), null)).toEqual({ top: 0 })
+    expect(fresh.meta.savedScroll).toBeNull()
+    expect(scroll(at('/team_a/games/5', {}, '#post-2'), at('/team_a/schedule'), null)).toEqual({ el: '#post-2', top: 96 })
+
+    const same = at('/team_a/games/5', { clip: '7' })
+    expect(scroll(same, at('/team_a/games/5'), null)).toBe(false)
+    expect(scroll(at('/team_a/games/6', { clip: '7' }), at('/team_a/games/5'), null)).toEqual({ top: 0 })
+  })
+})
+
 describe('router admin parents', () => {
   it('admin sub-pages name their parent section', async () => {
     vi.resetModules()

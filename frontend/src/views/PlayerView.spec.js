@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuth } from '../composables/useAuth'
 import PlayerView from './PlayerView.vue'
@@ -45,6 +45,7 @@ async function mountAt(path, options = {}) {
     history: createWebHistory(),
     routes: [
       { path: '/players/:id', component: PlayerView },
+      { path: '/admin/login', name: 'admin-login', component: { template: '<div/>' } },
       { path: '/teams', name: 'teams', component: { template: '<div/>' } },
       { path: '/:slug/roster', name: 'roster', component: { template: '<div/>' } },
       { path: '/:slug/admin/players', name: 'admin-players', component: { template: '<div/>' } },
@@ -65,8 +66,16 @@ const withPlayer = (overrides) => {
   )
 }
 
+let scrollIntoView
 describe('PlayerView', () => {
-  afterEach(() => vi.restoreAllMocks())
+  beforeEach(() => {
+    scrollIntoView = Element.prototype.scrollIntoView = vi.fn()
+  })
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
 
   it('a coach shows מאמן instead of a jersey number', async () => {
     withPlayer({ is_coach: true, jersey_number: null })
@@ -586,6 +595,42 @@ describe('PlayerView', () => {
       expect(labels[1]).toContain('רון שמש')
       expect(labels[1]).not.toContain('יוסי כהן')
     })
+    it('?clip= selects the highlight', async () => {
+      withPlayer({ highlights: [clip, { ...clip, id: 2, source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb' }] })
+      const wrapper = await mountAt('/players/3?clip=2', { attachTo: document.body })
+      expect(wrapper.get('iframe').attributes('src')).toContain('bbbbbbbbbbb')
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['highlight-2'])
+      wrapper.unmount()
+    })
+    it('an anonymous visitor gets the message', async () => {
+      withPlayer({ highlights: [clip] })
+      useAuth().user.value = null
+      useAuth().checked.value = true
+      const wrapper = await mountAt('/players/3?clip=99', { attachTo: document.body })
+      expect(wrapper.get('[data-test="clip-unavailable"]').text()).toContain('התחברו')
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+    it('moving to another player reveals the clip there, not on the old page', async () => {
+      const both = { ...clip, player_ids: [3, 4] }
+      const base = okFetch()
+      let release
+      const gate = new Promise((resolve) => (release = resolve))
+      const respond = (body) => Promise.resolve({ ok: true, status: 200, json: async () => body })
+      global.fetch = vi.fn((url) =>
+        url === '/api/players/3' ? respond({ ...PLAYER, highlights: [both] })
+          : url === '/api/players/4' ? gate.then(() => respond({ ...PLAYER, id: 4, name: 'רון שמש', highlights: [both] }))
+          : base(url),
+      )
+      const wrapper = await mountAt('/players/3', { attachTo: document.body })
+      await wrapper.vm.$router.push('/players/4?clip=1')
+      await flushPromises()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      release()
+      await flushPromises()
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['highlight-1'])
+      wrapper.unmount()
+    })
     it('fetches the games only when there are highlights', async () => {
       withPlayer({ highlights: [] })
       await mountAt('/players/3')
@@ -644,6 +689,14 @@ describe('PlayerView', () => {
       expect(wrapper.find('iframe').attributes('src')).toContain('start=90&end=120')
       expect(wrapper.find('[aria-controls="player-briefing-editor"]').exists()).toBe(false)
       expect(global.fetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(false)
+    })
+
+    it('?clip= marks the personal briefing clip for the linked player', async () => {
+      await signInWith(ITEMS)
+      const wrapper = await mountAt('/players/3?clip=1', { attachTo: document.body })
+      expect(wrapper.get('#briefing-1').classes()).toContain('ring-2')
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['briefing-1'])
+      wrapper.unmount()
     })
 
     it('a profile save keeps the briefing', async () => {

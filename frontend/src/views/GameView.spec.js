@@ -42,11 +42,12 @@ async function mountAt(teamsLoaded, teamId = '1', path = '/team_a/games/5', befo
       { path: '/players/:id', name: 'player', component: { template: '<div/>' } },
       { path: '/:slug/admin/players', name: 'admin-players', component: { template: '<div/>' } },
       { path: '/:slug/stats', name: 'stats', component: { template: '<div/>' } },
+      { path: '/admin/login', name: 'admin-login', component: { template: '<div/>' } },
     ],
   })
   router.push(path)
   await router.isReady()
-  beforeMount?.()
+  beforeMount?.(router)
   const { useSelectedTeam } = await import('../composables/useSelectedTeam')
   const sel = useSelectedTeam()
   sel.selectedTeamId.value = teamId
@@ -622,7 +623,7 @@ describe('GameView', () => {
       mockFetch(ok({ ...GAME, briefing: ITEMS }))
       const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
       const scroll = { left: 0, top: 500 }
-      await mountAt(true, '1', '/team_a/games/5', () => history.replaceState({ ...history.state, scroll }, ''))
+      await mountAt(true, '1', '/team_a/games/5', (router) => (router.currentRoute.value.meta.savedScroll = scroll))
       expect(scrollTo).toHaveBeenCalledWith(scroll)
     })
 
@@ -762,6 +763,158 @@ describe('GameView', () => {
       await adminClick(wrapper, 'סיום עריכה')
       expect(wrapper.find('#game-stats-editor').exists()).toBe(true)
       expect(wrapper.get('[role="alert"]').text()).toContain(detail)
+    })
+  })
+
+  describe('a link to one clip (#740)', () => {
+    const url = (c) => `https://www.youtube.com/watch?v=${c.repeat(11)}`
+    const HL = [clip({ id: 1, source_url: url('a') }), clip({ id: 2, source_url: url('b') }), clip({ id: 3, source_url: url('c') })]
+    const BR = [clip({ id: 11, section: 'פתיחה', source_url: url('d') }), clip({ id: 12, section: 'פתיחה', source_url: url('e') })]
+    const at = (id) => `/team_a/games/5?clip=${id}`
+    const NOT_AVAILABLE = '[data-test="clip-unavailable"]'
+    let seen // the id of each element scrolled to, read when it was scrolled (the player column's id follows the selection)
+    const revealed = () => seen
+    const session = async (user, checked = true) => {
+      const auth = await import('../composables/useAuth')
+      auth.useAuth().user.value = user
+      auth.useAuth().checked.value = checked
+      auth.previewMode.value = null
+      return auth
+    }
+
+    beforeEach(() => {
+      seen = []
+      Element.prototype.scrollIntoView = vi.fn(function () {
+        seen.push(this.id)
+      })
+    })
+    afterEach(() => {
+      delete Element.prototype.scrollIntoView
+    })
+
+    it('?clip= selects the highlight and scrolls to it once', async () => {
+      mockFetch(ok({ ...GAME, highlights: HL, can_edit_briefing: true }))
+      await session(ADMIN)
+      const { wrapper } = await mountAt(true, '1', at(3))
+      expect(wrapper.get('[aria-current="true"]').text()).toContain('היילייט 3')
+      expect(wrapper.get('iframe').attributes('src')).toContain('c'.repeat(11))
+      expect(revealed()).toEqual(['highlight-3'])
+      wrapper.findComponent({ name: 'GameHighlightCaption' }).vm.$emit('updated', { ...HL[2], note: 'חדש' })
+      await flushPromises()
+      expect(revealed()).toEqual(['highlight-3'])
+      wrapper.unmount()
+    })
+
+    it('?clip= opens a collapsed briefing and marks the clip for a member', async () => {
+      localStorage.setItem('gush-ball:briefing-closed:5', '1')
+      mockFetch(ok({ ...GAME, briefing: BR }))
+      await session(MEMBER)
+      const { wrapper } = await mountAt(true, '1', at(12))
+      expect(wrapper.get('details').element.open).toBe(true)
+      expect(revealed()).toEqual(['briefing-12'])
+      expect(wrapper.get('#briefing-12').classes()).toContain('ring-2')
+      expect(wrapper.get('#briefing-11').classes()).not.toContain('ring-2')
+      wrapper.unmount()
+    })
+
+    it('a clip that is both opens as a highlight', async () => {
+      mockFetch(ok({ ...GAME, highlights: [HL[0]], briefing: [HL[0]] }))
+      await session(MEMBER)
+      const { wrapper } = await mountAt(true, '1', at(1))
+      expect(revealed()).toEqual(['highlight-1'])
+      expect(wrapper.get('#briefing-1').classes()).not.toContain('ring-2')
+      wrapper.unmount()
+    })
+
+    it('a private, an unknown and an invalid clip get the same message', async () => {
+      const messages = []
+      for (const id of ['11', '999', 'abc']) {
+        mockFetch(ok({ ...GAME, highlights: HL, briefing: null }))
+        await session(null)
+        const { wrapper } = await mountAt(true, '1', at(id))
+        const message = wrapper.get(NOT_AVAILABLE)
+        const next = new URL(message.get('a').attributes('href'), location.origin).searchParams.get('next')
+        expect(next).toBe(at(id))
+        messages.push(message.html().replace(/next=[^"]*/, 'next=X'))
+        expect(wrapper.get('[aria-current="true"]').text()).toContain('היילייט 1')
+        wrapper.unmount()
+      }
+      expect(new Set(messages).size).toBe(1)
+      expect(messages[0]).toContain('התחברו')
+      expect(revealed()).toEqual([])
+    })
+
+    it('says nothing until the session is known, then reveals the briefing clip', async () => {
+      mockFetch(ok({ ...GAME, briefing: BR }))
+      await session(null, false)
+      const { wrapper } = await mountAt(true, '1', at(11))
+      expect(wrapper.find(NOT_AVAILABLE).exists()).toBe(false)
+      expect(revealed()).toEqual([])
+      await session(MEMBER)
+      await flushPromises()
+      expect(wrapper.find(NOT_AVAILABLE).exists()).toBe(false)
+      expect(revealed()).toEqual(['briefing-11'])
+      expect(wrapper.get('#briefing-11').classes()).toContain('ring-2')
+      wrapper.unmount()
+    })
+
+    it('a signed-in visitor without access gets no sign-in link', async () => {
+      mockFetch(ok({ ...GAME, briefing: null }))
+      await session({ id: 2, team_ids: [], member_team_ids: [] })
+      const { wrapper } = await mountAt(true, '1', at(11))
+      const message = wrapper.get(NOT_AVAILABLE)
+      expect(message.text()).toContain('אין לכם הרשאה')
+      expect(message.find('a').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('?clip= changing on an open page reveals the new clip', async () => {
+      mockFetch(ok({ ...GAME, highlights: HL }))
+      await session(null)
+      const { wrapper, router } = await mountAt(true, '1', at(1))
+      await router.push(at(3))
+      await flushPromises()
+      expect(wrapper.get('[aria-current="true"]').text()).toContain('היילייט 3')
+      expect(revealed()).toEqual(['highlight-1', 'highlight-3'])
+      await router.push(at(999))
+      await flushPromises()
+      expect(wrapper.find(NOT_AVAILABLE).exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('coming back restores the scroll position instead of the reveal', async () => {
+      mockFetch(ok({ ...GAME, highlights: HL }))
+      await session(null)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+      const saved = { left: 0, top: 500 }
+      const { wrapper } = await mountAt(true, '1', at(2), (router) => (router.currentRoute.value.meta.savedScroll = saved))
+      expect(scrollTo).toHaveBeenCalledWith(saved)
+      expect(revealed()).toEqual([])
+      expect(wrapper.get('[aria-current="true"]').text()).toContain('היילייט 2')
+      wrapper.unmount()
+    })
+
+    it('a reload at the top of the page still reveals the clip', async () => {
+      mockFetch(ok({ ...GAME, highlights: HL }))
+      await session(null)
+      const { wrapper } = await mountAt(true, '1', at(2), (router) => (router.currentRoute.value.meta.savedScroll = { left: 0, top: 0 }))
+      expect(revealed()).toEqual(['highlight-2'])
+      wrapper.unmount()
+    })
+
+    it('the anonymous preview shows an admin the message, and leaving it does not scroll again', async () => {
+      mockFetch(ok({ ...GAME, briefing: BR }))
+      const auth = await session(ADMIN)
+      const { wrapper } = await mountAt(true, '1', at(11))
+      expect(revealed()).toEqual(['briefing-11'])
+      auth.previewMode.value = 'anonymous'
+      await flushPromises()
+      expect(wrapper.find(NOT_AVAILABLE).exists()).toBe(true)
+      auth.previewMode.value = null
+      await flushPromises()
+      expect(wrapper.find(NOT_AVAILABLE).exists()).toBe(false)
+      expect(revealed()).toEqual(['briefing-11'])
+      wrapper.unmount()
     })
   })
 })

@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import ImageLightbox from '../components/ImageLightbox.vue'
 import LineChart from '../components/LineChart.vue'
+import ClipUnavailable from '../components/ClipUnavailable.vue'
 import LoadError from '../components/LoadError.vue'
 import PlayerCard from '../components/PlayerCard.vue'
 import PlayerProfileForm from '../components/PlayerProfileForm.vue'
@@ -12,6 +13,7 @@ import VideoCard from '../components/VideoCard.vue'
 import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import VideoClips from '../components/VideoClips.vue'
 import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
+import { useClipLink } from '../composables/useClipLink'
 import { teamSlug } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
 import { gameDayLabel, groupByGame, scoringByPlayer } from '../lib/games'
@@ -60,6 +62,13 @@ const player = ref(null)
 const canSeeBriefing = computed(() => !!player.value?.briefing && !!viewer.value && (!previewMode.value || isMine.value))
 const team = ref(null)
 const loading = ref(true)
+// A shared ?clip= link: ready once this route's player has loaded. On player -> player the old player is still in `player` meanwhile.
+const { target, missing } = useClipLink(() =>
+  !loading.value && player.value?.id === Number(route.params.id)
+    ? { highlights: player.value.highlights ?? [], briefing: canSeeBriefing.value ? player.value.briefing : [] }
+    : null,
+)
+const linked = (list) => (target.value?.list === list ? target.value.id : null)
 const notFound = ref(false)
 // Own first photo only: tagged team images aren't portraits and carry no face focus.
 const avatar = computed(() => player.value?.images?.[0])
@@ -149,6 +158,7 @@ watch(() => route.params.id, load, { immediate: true })
       </div>
     </div>
     <template v-else-if="player">
+      <ClipUnavailable v-if="missing" />
       <header class="card flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:gap-8 sm:text-start">
         <div class="size-28 shrink-0 overflow-hidden rounded-full ring-4 ring-sunken sm:size-40">
           <img
@@ -199,7 +209,7 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p class="text-sm text-muted">גלוי רק לשחקן, למאמנים ולמנהלי הקבוצה</p>
         <p v-if="!player.briefing.length" class="empty-state">עדיין אין תדריך וידאו.</p>
-        <VideoClips v-else :clips="player.briefing" />
+        <VideoClips v-else :clips="player.briefing" :linked-id="linked('briefing')" />
       </section>
       <section v-if="scoring.length" class="card space-y-4">
         <h2 class="section-title">סטטיסטיקה</h2>
@@ -252,7 +262,7 @@ watch(() => route.params.id, load, { immediate: true })
           <h2 class="section-title">היילייטס</h2>
           <span class="badge badge-muted">{{ player.highlights.length }}</span>
         </div>
-        <HighlightsPlayer :groups="highlightGroups" :players="otherPlayers" />
+        <HighlightsPlayer :groups="highlightGroups" :players="otherPlayers" :linked-id="linked('highlight')" />
       </section>
       <section v-if="videos.length || canEdit" class="space-y-2">
         <div class="section-header flex-wrap">
