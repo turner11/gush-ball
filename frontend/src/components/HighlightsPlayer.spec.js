@@ -181,7 +181,7 @@ describe('HighlightsPlayer', () => {
     play()
     await end()
     expect(players[0].loadVideoById).not.toHaveBeenCalled()
-    await w.get('input').setValue('חדש')
+    await w.get('textarea').setValue('חדש')
     await w.get('form').trigger('submit')
     await flushPromises()
     expect(players[0].loadVideoById).toHaveBeenCalledWith({ videoId: 'bxxxxxxxxxx', startSeconds: 0 })
