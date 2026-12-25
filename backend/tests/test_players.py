@@ -85,6 +85,7 @@ def test_patch_player_partial_update(admin_client: TestClient, team: Team) -> No
     body = response.json()
     assert body["jersey_number"] == 9
     assert body["name"] == "Dana"
+    assert "can_edit_briefing" not in body  # detail-only: the page merges this response over its player
 
     unauth_response = TestClient(app).patch(
         f"/teams/{team.id}/players/{player_id}", json={"jersey_number": 1}

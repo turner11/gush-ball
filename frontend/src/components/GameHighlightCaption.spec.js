@@ -21,7 +21,7 @@ describe('GameHighlightCaption', () => {
     apiFetch.mockResolvedValue({ id: 7, note: 'חדש' })
     const wrapper = mountIt()
     await button(wrapper, 'עריכת כיתוב').trigger('click')
-    await wrapper.get('input').setValue(' חדש ')
+    await wrapper.get('textarea').setValue(' חדש ')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { note: 'חדש' } })
@@ -77,12 +77,28 @@ describe('GameHighlightCaption', () => {
     apiFetch.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }))
     const wrapper = mountIt()
     await button(wrapper, 'עריכת כיתוב').trigger('click')
-    await wrapper.get('input').setValue('טיוטה')
+    await wrapper.get('textarea').setValue('טיוטה')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('input').element.value).toBe('טיוטה')
+    expect(wrapper.get('textarea').element.value).toBe('טיוטה')
     expect(wrapper.get('[role="alert"]').exists()).toBe(true)
     expect(wrapper.emitted('updated')).toBeUndefined()
     wrapper.unmount()
+  })
+
+  it('shows and saves a multi-line note with its line break intact', async () => {
+    apiFetch.mockResolvedValue({ id: 7, note: 'א
+ב' })
+    const wrapper = mountIt({ clip: { id: 7, note: 'א
+ב' } })
+    expect(wrapper.get('p').element.textContent).toBe('א
+ב')
+    await button(wrapper, 'עריכת כיתוב').trigger('click')
+    expect(wrapper.get('textarea').element.value).toBe('א
+ב')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(apiFetch).toHaveBeenCalledWith('/teams/1/clips/7', { method: 'PATCH', body: { note: 'א
+ב' } })
   })
 })

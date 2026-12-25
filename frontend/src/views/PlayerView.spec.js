@@ -732,7 +732,7 @@ describe('PlayerView', () => {
       })
       const wrapper = await open()
       await wrapper.get(EDIT).trigger('click')
-      await wrapper.get('input').setValue('חדש')
+      await wrapper.get('textarea').setValue('חדש')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
       const patchCall = global.fetch.mock.calls.find((c) => c[1]?.method === 'PATCH')
@@ -769,6 +769,16 @@ describe('PlayerView', () => {
       await wrapper.vm.$router.push('/players/4')
       await flushPromises()
       expect(msg()).toBe('')
+    })
+
+    it('switching rows drops an open caption form without saving it', async () => {
+      await setup({ players: { 3: { ...PLAYER, highlights: [yt(1), yt(2)], can_edit_briefing: true } } })
+      const wrapper = await open()
+      await wrapper.get(EDIT).trigger('click')
+      await wrapper.get('textarea').setValue('טיוטה')
+      await button(wrapper, 'כיתוב 2').trigger('click')
+      expect(wrapper.find('form').exists()).toBe(false)
+      expect(global.fetch.mock.calls.some((c) => c[1]?.method === 'PATCH')).toBe(false)
     })
 
     it('an open caption form holds the advance', async () => {

@@ -55,7 +55,7 @@ async function remove() {
     <form v-if="editing" class="flex flex-wrap items-end gap-2" @submit.prevent="saveCaption">
       <div class="min-w-0 grow">
         <label :for="`caption-${clip.id}`" class="field-label">כיתוב</label>
-        <input :id="`caption-${clip.id}`" v-model="draft" type="text" class="field-input w-full" />
+        <textarea :id="`caption-${clip.id}`" v-model="draft" rows="2" maxlength="2000" class="field-input w-full"></textarea>
       </div>
       <button type="submit" class="btn-primary">שמירה</button>
       <button type="button" class="btn-ghost" @click="toggle">ביטול</button>
