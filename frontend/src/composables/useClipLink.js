@@ -41,7 +41,8 @@ export function useClipLink(page) {
 
   async function reveal({ list, id }) {
     await nextTick()
-    if (route.meta.savedScroll) return window.scrollTo(route.meta.savedScroll) // coming back: the visitor's own position wins
+    // Coming back: the visitor's own position wins. The top is no position: a reload there (say, after signing in) still reveals.
+    if (route.meta.savedScroll?.top) return window.scrollTo(route.meta.savedScroll)
     const el = document.getElementById(`${list}-${id}`)
     if (!el) return
     const card = el.closest('details')

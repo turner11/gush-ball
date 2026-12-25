@@ -59,7 +59,7 @@ onUnmounted(() => {
         class="space-y-2"
         :class="[revealClass, marked(group.clips[0])]"
       >
-        <VideoCard :video="{ url: clipUrl(group.clips[0]), title: group.section ?? 'קטע' }" :level="3" />
+        <VideoCard :video="{ url: clipUrl(group.clips[0]), title: clipTitle(group, 0) }" :level="3" />
         <p v-if="group.clips[0].note" class="max-w-prose whitespace-pre-line">{{ group.clips[0].note }}</p>
         <ShareClipButton :clip-id="group.clips[0].id" :label="`שיתוף ${clipTitle(group, 0)}`" />
       </div>
@@ -75,7 +75,7 @@ onUnmounted(() => {
               class="space-y-2"
               :class="[revealClass, marked(clip), activeVideo === `${i}-${j}` && 'sm:order-first sm:col-span-full']"
             >
-              <VideoCard :video="{ url: clipUrl(clip), title: `${group.section ?? 'קטע'} ${j + 1}` }" :show-title="false" />
+              <VideoCard :video="{ url: clipUrl(clip), title: clipTitle(group, j) }" :show-title="false" />
               <p v-if="clip.note" class="max-w-prose whitespace-pre-line">{{ clip.note }}</p>
               <ShareClipButton :clip-id="clip.id" :label="`שיתוף ${clipTitle(group, j)}`" />
             </li>

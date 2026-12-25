@@ -894,6 +894,14 @@ describe('GameView', () => {
       wrapper.unmount()
     })
 
+    it('a reload at the top of the page still reveals the clip', async () => {
+      mockFetch(ok({ ...GAME, highlights: HL }))
+      await session(null)
+      const { wrapper } = await mountAt(true, '1', at(2), (router) => (router.currentRoute.value.meta.savedScroll = { left: 0, top: 0 }))
+      expect(revealed()).toEqual(['highlight-2'])
+      wrapper.unmount()
+    })
+
     it('the anonymous preview shows an admin the message, and leaving it does not scroll again', async () => {
       mockFetch(ok({ ...GAME, briefing: BR }))
       const auth = await session(ADMIN)
