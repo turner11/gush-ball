@@ -64,4 +64,25 @@ describe('GameHighlightCaption', () => {
   it('the studio link selects this clip', () => {
     expect(mountIt().get('a').attributes('href')).toBe('/team_a/games/5/studio?clip=7')
   })
+
+  it('removable=false hides only the remove button', () => {
+    const wrapper = mountIt({ removable: false })
+    expect(button(wrapper, 'הסרה מההיילייטס')).toBeUndefined()
+    expect(button(wrapper, 'עריכת כיתוב')).toBeDefined()
+    expect(wrapper.get('a').text()).toBe('בסטודיו')
+  })
+
+  it('a failed save keeps the form open with the typed text', async () => {
+    // Once: beforeEach returns the mock, which vitest calls again as a teardown
+    apiFetch.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }))
+    const wrapper = mountIt()
+    await button(wrapper, 'עריכת כיתוב').trigger('click')
+    await wrapper.get('input').setValue('טיוטה')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('input').element.value).toBe('טיוטה')
+    expect(wrapper.get('[role="alert"]').exists()).toBe(true)
+    expect(wrapper.emitted('updated')).toBeUndefined()
+    wrapper.unmount()
+  })
 })
