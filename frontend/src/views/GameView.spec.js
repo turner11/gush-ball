@@ -552,6 +552,7 @@ describe('GameView', () => {
       await flushPromises()
       expect(cells[1].classes()).toContain('sm:col-span-full')
       expect(cells[0].classes()).not.toContain('sm:col-span-full')
+      wrapper.unmount() // stops the blur poll, which would outlive the test environment
     })
 
     it('enlarges the second video when focus moves iframe to iframe without another blur', async () => {
