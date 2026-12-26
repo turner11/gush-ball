@@ -702,7 +702,7 @@ describe('PlayerView', () => {
       await signInWith(TWO)
       const wrapper = await mountAt('/players/3')
       expect(wrapper.findAll('iframe')).toHaveLength(1)
-      const buttons = wrapper.findAll('ul button')
+      const buttons = wrapper.findAll('ul button').filter((b) => b.text() === 'א' || b.text() === 'ב')
       expect(buttons).toHaveLength(2)
       await buttons[1].trigger('click')
       expect(wrapper.find('iframe').attributes('src')).toContain('bbbbbbbbbbb')
