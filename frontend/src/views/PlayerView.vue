@@ -221,15 +221,6 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
       </header>
       <PlayerProfileForm v-if="canEdit && editing" :player="player" :with-name="isMine" @saved="onSaved" @cancel="closeEditor" />
-      <section v-if="canSeeBriefing" class="card space-y-3">
-        <div class="section-header flex-wrap">
-          <h2 class="section-title">תדריך וידאו אישי</h2>
-          <span class="badge badge-muted">{{ player.briefing.length }}</span>
-        </div>
-        <p class="text-sm text-muted">גלוי רק לשחקן, למאמנים ולמנהלי הקבוצה</p>
-        <p v-if="!player.briefing.length" class="empty-state">עדיין אין תדריך וידאו.</p>
-        <HighlightsPlayer v-else list="briefing" :groups="briefingGroups" :players="otherPlayers" :linked-id="linked('briefing')" />
-      </section>
       <section v-if="scoring.length" class="card space-y-4">
         <h2 class="section-title">סטטיסטיקה</h2>
         <div class="grid grid-cols-3 gap-3">
@@ -275,6 +266,15 @@ watch(() => route.params.id, load, { immediate: true })
           <button v-if="!editing" type="button" class="btn-primary" aria-controls="profile-form" @click="editing = true">הוספת תמונות</button>
         </div>
         <p v-else class="text-sm text-muted">אין תמונות עדיין.</p>
+      </section>
+      <section v-if="canSeeBriefing" class="card space-y-3">
+        <div class="section-header flex-wrap">
+          <h2 class="section-title">תדריך וידאו אישי</h2>
+          <span class="badge badge-muted">{{ player.briefing.length }}</span>
+        </div>
+        <p class="text-sm text-muted">גלוי רק לשחקן, למאמנים ולמנהלי הקבוצה</p>
+        <p v-if="!player.briefing.length" class="empty-state">עדיין אין תדריך וידאו.</p>
+        <HighlightsPlayer v-else list="briefing" :groups="briefingGroups" :players="otherPlayers" :linked-id="linked('briefing')" />
       </section>
       <section v-if="player.highlights?.length" class="card space-y-3">
         <div class="section-header flex-wrap">
