@@ -683,6 +683,20 @@ describe('PlayerView', () => {
       previewMode.value = null
     })
 
+    it('orders sections: statistics, photos, briefing, highlights, videos (#747)', async () => {
+      const base = okFetch()
+      const scorer = { game_id: 1, scheduled_at: '2026-03-01T18:00:00', opponent_name: 'יריבה 1', player_id: 3, name: 'x', jersey_number: 1, points: 12 }
+      global.fetch = vi.fn((url) =>
+        url === '/api/auth/me' ? respond({ username: 'a', player_ids: [3] })
+          : url === '/api/players/3' ? respond({ ...PLAYER, briefing: ITEMS, highlights: [{ ...ITEMS[0], id: 2, game_id: 5 }] })
+          : url === '/api/teams/1/games/scorers' ? respond([scorer])
+          : base(url),
+      )
+      await useAuth().checkSession()
+      const wrapper = await mountAt('/players/3')
+      expect(wrapper.findAll('h2').map((h) => h.text())).toEqual(['סטטיסטיקה', 'תמונות', TITLE, 'היילייטס', 'סרטונים'])
+    })
+
     it('the linked player sees the clips read-only', async () => {
       await signInWith(ITEMS)
       const wrapper = await mountAt('/players/3')
