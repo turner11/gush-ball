@@ -12,7 +12,7 @@ import PlayerVideosEditor from '../components/PlayerVideosEditor.vue'
 import VideoCard from '../components/VideoCard.vue'
 import GameHighlightCaption from '../components/GameHighlightCaption.vue'
 import HighlightsPlayer from '../components/HighlightsPlayer.vue'
-import VideoClips from '../components/VideoClips.vue'
+import { groupBySection } from '../lib/clips'
 import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
 import { useClipLink } from '../composables/useClipLink'
 import { teamSlug } from '../composables/useSelectedTeam'
@@ -105,6 +105,7 @@ const neighbours = computed(() => {
 // The player's highlights, one group per game. Labelled by the *other* tagged players: this page's own player would repeat on every row.
 const games = ref([])
 const highlightGroups = computed(() => groupByGame(player.value?.highlights ?? [], games.value))
+const briefingGroups = computed(() => groupBySection(player.value?.briefing ?? []))
 const otherPlayers = computed(() => teammates.value.filter((t) => t.id !== player.value?.id))
 
 // Caption editing (#739): the API says who may (team writers and coaches); the admin preview hides it, as on the game page.
@@ -227,7 +228,7 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p class="text-sm text-muted">גלוי רק לשחקן, למאמנים ולמנהלי הקבוצה</p>
         <p v-if="!player.briefing.length" class="empty-state">עדיין אין תדריך וידאו.</p>
-        <VideoClips v-else :clips="player.briefing" :linked-id="linked('briefing')" />
+        <HighlightsPlayer v-else list="briefing" :groups="briefingGroups" :players="otherPlayers" :linked-id="linked('briefing')" />
       </section>
       <section v-if="scoring.length" class="card space-y-4">
         <h2 class="section-title">סטטיסטיקה</h2>

@@ -19,12 +19,12 @@ export function groupBySection(clips) {
   return [...groups.values()]
 }
 
-// A highlight's row label: its caption, else the names of its tagged `players`, else "היילייט <number>".
-export function clipLabel(clip, number, players = []) {
+// A highlight's row label: its caption, else the names of its tagged `players`, else "<noun> <number>" (היילייט by default).
+export function clipLabel(clip, number, players = [], noun = 'היילייט') {
   const note = clip.note?.trim()
   if (note) return note
   const names = (clip.player_ids ?? []).map((id) => players.find((p) => p.id === id)?.name).filter(Boolean)
-  return names.length ? names.join(', ') : `היילייט ${number}`
+  return names.length ? names.join(', ') : `${noun} ${number}`
 }
 
 // The destination flags of a clip, in display order (editor buttons, list badges, the moment row).

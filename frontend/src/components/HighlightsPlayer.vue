@@ -12,7 +12,9 @@ import VideoCard from './VideoCard.vue'
 // The `note` slot ({ clip, number, hold }) replaces the note under the player; call hold(true) while it is being edited
 // to keep the advance from replacing it, and hold(false) when done. A clip that cannot play gets the slot in its own row.
 // linkedId: a clip a shared link points to; it starts selected and cued (nothing plays), and its row or player is the reveal target.
-const props = defineProps({ groups: { type: Array, required: true }, players: { type: Array, default: () => [] }, linkedId: { type: Number, default: null } })
+// list: 'highlight' | 'briefing' (#746). A briefing never moves on to the next clip, and its ids and wording say "קטע".
+const props = defineProps({ groups: { type: Array, required: true }, players: { type: Array, default: () => [] }, linkedId: { type: Number, default: null }, list: { type: String, default: 'highlight' } })
+const noun = computed(() => (props.list === 'briefing' ? 'קטע' : 'היילייט'))
 
 const rows = computed(() => {
   let number = 0
@@ -20,7 +22,7 @@ const rows = computed(() => {
     section: group.section,
     items: group.clips.map((clip) => {
       number += 1
-      return { clip, number, url: clipUrl(clip), playable: !!youtubeId(clip.source_url), label: clipLabel(clip, number, props.players) }
+      return { clip, number, url: clipUrl(clip), playable: !!youtubeId(clip.source_url), label: clipLabel(clip, number, props.players, noun.value) }
     }),
   }))
 })
@@ -64,6 +66,7 @@ async function advance(fromHold = false) {
 }
 
 function onEnded() {
+  if (props.list === 'briefing') return // #746: a briefing is studied clip by clip, so it never moves on
   if (held.value) waiting.value = true
   else advance()
 }
@@ -98,7 +101,7 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
 <template>
   <div class="@container">
     <div class="grid gap-4" :class="showList && current && '@3xl:grid-cols-[2fr_1fr]'">
-      <div :id="current && `highlight-${current.clip.id}`" tabindex="-1" class="min-w-0 space-y-3" :class="revealClass">
+      <div :id="current && `${list}-${current.clip.id}`" tabindex="-1" class="min-w-0 space-y-3" :class="revealClass">
         <template v-if="current">
           <h3 v-if="!showList && rows[0].section" class="font-bold">{{ rows[0].section }}</h3>
           <VideoCard ref="card" :video="{ url: current.url, title: current.label }" :show-title="false" @ended="onEnded" @playing="waiting = false" />
@@ -108,7 +111,7 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
                 <p v-if="current.clip.note" class="max-w-prose whitespace-pre-line">{{ current.clip.note }}</p>
               </slot>
             </div>
-            <ShareClipButton :clip-id="current.clip.id" :label="`שיתוף היילייט ${current.number}`" />
+            <ShareClipButton :clip-id="current.clip.id" :label="`שיתוף ${noun} ${current.number}`" />
           </div>
         </template>
       </div>
@@ -119,7 +122,7 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
             <li
               v-for="item in group.items"
               :key="item.clip.id"
-              :id="item.playable ? undefined : `highlight-${item.clip.id}`"
+              :id="item.playable ? undefined : `${list}-${item.clip.id}`"
               :tabindex="item.playable ? undefined : -1"
               :class="!item.playable && [revealClass, item.clip.id === linkedId && 'rounded-xl ring-2 ring-inset ring-ink']"
             >
@@ -146,12 +149,12 @@ const rowClass = 'flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 t
                 <span v-if="item.clip.start !== null" dir="ltr" class="shrink-0 tabular-nums text-muted">{{ formatTimestamp(item.clip.start) }}</span>
                 <AppIcon name="external" class="shrink-0" />
               </a>
-              <p v-else :class="[rowClass, 'hover:bg-transparent']"><span class="min-w-0 flex-1 break-words">{{ item.label }}</span></p>
+              <p v-else :class="[rowClass, 'hover:bg-transparent']"><span class="min-w-0 flex-1 whitespace-pre-line break-words">{{ item.label }}</span></p>
               <div v-if="!item.playable" class="flex flex-wrap items-end gap-2 px-3 pb-2">
                 <div v-if="$slots.note" class="min-w-0 grow">
                   <slot name="note" :clip="item.clip" :number="item.number" :hold="noHold" />
                 </div>
-                <ShareClipButton :clip-id="item.clip.id" :label="`שיתוף היילייט ${item.number}`" />
+                <ShareClipButton :clip-id="item.clip.id" :label="`שיתוף ${noun} ${item.number}`" />
               </div>
             </li>
           </ul>

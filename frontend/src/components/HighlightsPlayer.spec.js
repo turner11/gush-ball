@@ -69,6 +69,27 @@ describe('HighlightsPlayer', () => {
     w.unmount()
   })
 
+  it('a briefing does not advance when a clip ends', async () => {
+    const groups = [{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 })] }]
+    const w = await mountIt(groups, { props: { groups, list: 'briefing' } })
+    play()
+    await end()
+    expect(players[0].loadVideoById).not.toHaveBeenCalled()
+    expect(rows(w)[0].attributes('aria-current')).toBe('true')
+    w.unmount()
+  })
+
+  it('a briefing uses briefing ids and wording', async () => {
+    const groups = [{ section: null, clips: [yt('a', { id: 1 }), { ...yt('a', { id: 2 }), source_url: null, note: 'הערה' }, { ...yt('a', { id: 3 }), source_url: null }] }]
+    const w = await mountIt(groups, { props: { groups, list: 'briefing' } })
+    expect(w.find('#briefing-1').exists()).toBe(true)
+    expect(w.find('#briefing-3').exists()).toBe(true)
+    expect(w.find('[id^="highlight-"]').exists()).toBe(false)
+    expect(rows(w)[0].text()).toContain('קטע 1')
+    expect(w.find('[aria-label="שיתוף קטע 1"]').exists()).toBe(true)
+    w.unmount()
+  })
+
   it('after the last clip the first is cued and nothing plays', async () => {
     const w = await mountIt([{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 })] }])
     await rows(w)[1].trigger('click')
