@@ -693,11 +693,40 @@ describe('PlayerView', () => {
       expect(global.fetch.mock.calls.some((c) => c[1]?.method === 'PUT')).toBe(false)
     })
 
-    it('?clip= marks the personal briefing clip for the linked player', async () => {
-      await signInWith(ITEMS)
-      const wrapper = await mountAt('/players/3?clip=1', { attachTo: document.body })
-      expect(wrapper.get('#briefing-1').classes()).toContain('ring-2')
-      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['briefing-1'])
+    const TWO = [
+      { id: 1, game_id: null, section: null, note: 'א', source_url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', start: null, end: null, player_ids: [3] },
+      { id: 2, game_id: null, section: null, note: 'ב', source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb', start: null, end: null, player_ids: [3] },
+    ]
+
+    it('the briefing plays in one player with a list', async () => {
+      await signInWith(TWO)
+      const wrapper = await mountAt('/players/3')
+      expect(wrapper.findAll('iframe')).toHaveLength(1)
+      const buttons = wrapper.findAll('ul button')
+      expect(buttons).toHaveLength(2)
+      await buttons[1].trigger('click')
+      expect(wrapper.find('iframe').attributes('src')).toContain('bbbbbbbbbbb')
+    })
+
+    it('?clip= cues the personal briefing clip for the linked player', async () => {
+      await signInWith(TWO)
+      const wrapper = await mountAt('/players/3?clip=2', { attachTo: document.body })
+      expect(wrapper.find('iframe').attributes('src')).toContain('bbbbbbbbbbb')
+      expect(scrollIntoView.mock.contexts.map((el) => el.id)).toEqual(['briefing-2'])
+      wrapper.unmount()
+    })
+
+    it('a clip in both highlights and briefing has one element per list', async () => {
+      const base = okFetch()
+      global.fetch = vi.fn((url) =>
+        url === '/api/auth/me' ? respond({ username: 'a', player_ids: [3] })
+          : url === '/api/players/3' ? respond({ ...PLAYER, briefing: [TWO[0]], highlights: [TWO[0]] })
+          : base(url),
+      )
+      await useAuth().checkSession()
+      const wrapper = await mountAt('/players/3', { attachTo: document.body })
+      expect(document.querySelectorAll('#highlight-1')).toHaveLength(1)
+      expect(document.querySelectorAll('#briefing-1')).toHaveLength(1)
       wrapper.unmount()
     })
 

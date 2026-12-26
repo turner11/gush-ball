@@ -22,6 +22,9 @@ describe('clipLabel', () => {
     expect(clipLabel({ note: null, player_ids: [1, 2] }, 3, players)).toBe('דן, רון')
     expect(clipLabel({ note: null, player_ids: [] }, 3, players)).toBe('היילייט 3')
   })
+  it('takes the fallback noun', () => {
+    expect(clipLabel({ note: null, player_ids: [] }, 2, [], 'קטע')).toBe('קטע 2')
+  })
   it('ignores unknown players and a blank note', () => {
     expect(clipLabel({ note: '  ', player_ids: [9, 2] }, 3, players)).toBe('רון')
     expect(clipLabel({ note: '', player_ids: [9] }, 4, players)).toBe('היילייט 4')
