@@ -70,7 +70,8 @@ describe('HighlightsPlayer', () => {
   })
 
   it('a briefing does not advance when a clip ends', async () => {
-    const w = await mountIt([{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 })] }], { props: { groups: [{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 })] }], list: 'briefing' } })
+    const groups = [{ section: null, clips: [yt('a', { id: 1 }), yt('b', { id: 2 })] }]
+    const w = await mountIt(groups, { props: { groups, list: 'briefing' } })
     play()
     await end()
     expect(players[0].loadVideoById).not.toHaveBeenCalled()

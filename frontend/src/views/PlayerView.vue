@@ -105,10 +105,10 @@ const neighbours = computed(() => {
 // The player's highlights, one group per game. Labelled by the *other* tagged players: this page's own player would repeat on every row.
 const games = ref([])
 const highlightGroups = computed(() => groupByGame(player.value?.highlights ?? [], games.value))
+const briefingGroups = computed(() => groupBySection(player.value?.briefing ?? []))
 const otherPlayers = computed(() => teammates.value.filter((t) => t.id !== player.value?.id))
 
 // Caption editing (#739): the API says who may (team writers and coaches); the admin preview hides it, as on the game page.
-const briefingGroups = computed(() => groupBySection(player.value?.briefing ?? []))
 const canEditCaption = computed(() => !!player.value?.can_edit_briefing && !previewMode.value)
 const captionSaved = ref(false)
 // Each studio lists only its own clips: go to the clip's game, or the team studio for a clip without one.
