@@ -13,7 +13,7 @@ import VideoCard from '../components/VideoCard.vue'
 import GameHighlightCaption from '../components/GameHighlightCaption.vue'
 import HighlightsPlayer from '../components/HighlightsPlayer.vue'
 import { groupBySection } from '../lib/clips'
-import { canEditTeam, previewMode, viewer } from '../composables/useAuth'
+import { canEditTeam, previewMode, useAuth, viewer } from '../composables/useAuth'
 import { useClipLink } from '../composables/useClipLink'
 import { teamSlug } from '../composables/useSelectedTeam'
 import { apiFetch } from '../lib/api'
@@ -22,6 +22,7 @@ import { pageTitle, playerJsonLd, setJsonLd } from '../lib/head'
 import { avatarImg, onPlayerImgError } from '../lib/playerPhoto'
 
 const route = useRoute()
+const { user } = useAuth()
 const editing = ref(false)
 const editButton = ref(null)
 const isMine = computed(() => !!player.value && !!viewer.value?.player_ids?.includes(player.value.id))
@@ -126,6 +127,19 @@ function onCaptionEditing(open, hold) {
 
 const lightbox = ref(null)
 
+// #750: the linked player opening their briefing clears the account-menu cue. Silent on error: the next visit retries.
+async function markBriefingSeen(p) {
+  if (!isMine.value || !p?.briefing?.length || !user.value?.unread_briefing_player_ids?.includes(p.id)) return
+  try {
+    await apiFetch(`/players/${p.id}/briefing/seen`, { method: 'POST', body: { clip_ids: p.briefing.map((c) => c.id) } })
+    user.value.unread_briefing_player_ids = user.value.unread_briefing_player_ids.filter((id) => id !== p.id)
+  } catch {
+    // a hint only
+  }
+}
+// Driven by a watch, not load(): on a hard load /auth/me can resolve after the player.
+watch([player, isMine], () => markBriefingSeen(player.value), { immediate: true })
+
 async function load() {
   const id = route.params.id
   captionSaved.value = false
@@ -151,6 +165,8 @@ async function load() {
     team.value = t
     document.title = pageTitle(`${p.name} · ${t.name}`, p.name_en)
     setJsonLd(playerJsonLd(p, t, location.origin + route.path, `${location.origin}/${teamSlug(t)}`))
+    await nextTick()
+    if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'start' }) // router scrolls before the async load
   } catch (e) {
     if (id !== route.params.id) return
     player.value = null
@@ -267,7 +283,7 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p v-else class="text-sm text-muted">אין תמונות עדיין.</p>
       </section>
-      <section v-if="canSeeBriefing" class="card space-y-3">
+      <section v-if="canSeeBriefing" id="player-briefing" class="card scroll-mt-24 space-y-3">
         <div class="section-header flex-wrap">
           <h2 class="section-title">תדריך וידאו אישי</h2>
           <span class="badge badge-muted">{{ player.briefing.length }}</span>

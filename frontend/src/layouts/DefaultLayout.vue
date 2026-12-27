@@ -51,6 +51,9 @@ const tabItems = computed(() => [
 
 const clubs = ref([])
 const { user, checked, checkSession, logout } = useAuth()
+// ponytail: first unread linked player only; one per player if users get several linked rows
+const unreadBriefingIds = computed(() => user.value?.unread_briefing_player_ids ?? [])
+const accountBadge = computed(() => pendingBadge.value + unreadBriefingIds.value.length)
 const { error: favError } = useFavorites()
 const { selectedTeamId, teamsLoaded, teams, markTeamsLoaded } = useSelectedTeam()
 
@@ -215,17 +218,23 @@ onMounted(async () => {
               <DropdownMenuTrigger as-child>
                 <button
                   type="button"
-                  :aria-label="user.display_name + ' — תפריט חשבון' + (pendingBadge ? ', ' + pendingLabel : '')"
+                  :aria-label="user.display_name + ' — תפריט חשבון' + (pendingBadge ? ', ' + pendingLabel : '') + (unreadBriefingIds.length ? ', תדריך וידאו חדש' : '')"
                   :title="user.display_name"
                   class="btn-icon relative"
                 >
                   <AppIcon name="user" />
-                  <span v-if="pendingBadge" class="badge-count absolute -top-0.5 -end-0.5" aria-hidden="true">{{ pendingBadge }}</span>
+                  <span v-if="accountBadge" class="badge-count absolute -top-0.5 -end-0.5" aria-hidden="true">{{ accountBadge }}</span>
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuContent align="start" :side-offset="4" class="menu-content">
                   <DropdownMenuLabel class="truncate px-3 py-1.5 text-xs text-muted" dir="auto">{{ user.display_name }}</DropdownMenuLabel>
+                  <DropdownMenuItem v-if="unreadBriefingIds.length" as-child>
+                    <RouterLink :to="'/players/' + unreadBriefingIds[0] + '#player-briefing'" class="menu-item">
+                      תדריך וידאו חדש
+                      <span class="badge-count ms-auto" aria-hidden="true">{{ unreadBriefingIds.length }}</span>
+                    </RouterLink>
+                  </DropdownMenuItem>
                   <DropdownMenuItem v-if="user.is_admin" as-child>
                     <RouterLink
                       :to="teamBase + '/admin'"

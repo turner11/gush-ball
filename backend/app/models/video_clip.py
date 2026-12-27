@@ -72,8 +72,17 @@ def _newest_game_first(clips: list[VideoClip], games: dict[int, "Game"]) -> list
 
 def player_briefing(team_clips: list[VideoClip], player: "Player", games: dict[int, "Game"]) -> list[VideoClip]:
     """The team's P clips tagged with `player`, newest game first (game-less clips last), timeline order within a game."""
-    mine = [c for c in team_clips if c.in_player_briefing and player.id in (c.player_ids or [])]
-    return _newest_game_first(timeline(mine), games)
+    return _newest_game_first(timeline(_tagged_briefing(team_clips, player)), games)
+
+
+def _tagged_briefing(team_clips: list[VideoClip], player: "Player") -> list[VideoClip]:
+    return [c for c in team_clips if c.in_player_briefing and player.id in (c.player_ids or [])]
+
+
+def has_unread_briefing(team_clips: list[VideoClip], player: "Player") -> bool:
+    """True when a P clip tagged to `player` is not in their seen set (#750)."""
+    seen = set(player.briefing_seen_clip_ids or [])
+    return any(c.id not in seen for c in _tagged_briefing(team_clips, player))
 
 
 def player_highlights(team_clips: list[VideoClip], player: "Player", public_games: dict[int, "Game"]) -> list[VideoClip]:

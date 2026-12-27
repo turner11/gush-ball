@@ -40,6 +40,7 @@ const RESPONSES = {
 const okFetch = () =>
   vi.fn((url) => Promise.resolve({ ok: true, status: 200, json: async () => RESPONSES[url] }))
 
+const mounted = []
 async function mountAt(path, options = {}) {
   const router = createRouter({
     history: createWebHistory(),
@@ -57,6 +58,7 @@ async function mountAt(path, options = {}) {
   router.push(path)
   await router.isReady()
   const wrapper = mount(PlayerView, { global: { plugins: [router] }, ...options })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -74,6 +76,7 @@ describe('PlayerView', () => {
     scrollIntoView = Element.prototype.scrollIntoView = vi.fn()
   })
   afterEach(() => {
+    mounted.splice(0).forEach((w) => w.unmount()) // a live view would react to the next test's sign-in
     delete Element.prototype.scrollIntoView
     document.body.innerHTML = ''
     vi.restoreAllMocks()
@@ -711,6 +714,57 @@ describe('PlayerView', () => {
       { id: 1, game_id: null, section: null, note: 'א', source_url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', start: null, end: null, player_ids: [3] },
       { id: 2, game_id: null, section: null, note: 'ב', source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb', start: null, end: null, player_ids: [3] },
     ]
+
+    describe('unread cue (#750)', () => {
+      const seenCalls = () => global.fetch.mock.calls.filter((c) => c[0] === '/api/players/3/briefing/seen')
+
+      it('marks the briefing seen for the linked player with an unread briefing', async () => {
+        await signInWith(TWO, { username: 'a', player_ids: [3], unread_briefing_player_ids: [3] })
+        await mountAt('/players/3')
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(1)
+        expect(seenCalls()[0][1].method).toBe('POST')
+        expect(JSON.parse(seenCalls()[0][1].body)).toEqual({ clip_ids: [1, 2] })
+        expect(useAuth().user.value.unread_briefing_player_ids).not.toContain(3)
+      })
+
+      it('marks it seen when /auth/me resolves after the player has loaded', async () => {
+        const base = okFetch()
+        let resolveMe
+        const me = new Promise((r) => { resolveMe = r })
+        global.fetch = vi.fn((url) =>
+          url === '/api/auth/me' ? me
+            : url === '/api/players/3' ? respond({ ...PLAYER, briefing: TWO })
+            : base(url),
+        )
+        useAuth().user.value = null // a fresh page load: nobody is signed in yet
+        const session = useAuth().checkSession()
+        await mountAt('/players/3')
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(0)
+        resolveMe({ ok: true, status: 200, json: async () => ({ username: 'a', player_ids: [3], unread_briefing_player_ids: [3] }) })
+        await session
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(1)
+      })
+
+      it('does not mark it seen when nothing is unread, for an admin, or in the anonymous preview', async () => {
+        const { previewMode } = await import('../composables/useAuth')
+        const seenAfter = async (me, preview = null) => {
+          await signInWith(TWO, me)
+          previewMode.value = preview
+          const wrapper = await mountAt('/players/3')
+          await flushPromises()
+          const count = seenCalls().length
+          wrapper.unmount()
+          previewMode.value = null
+          return count
+        }
+        expect(await seenAfter(undefined)).toBe(0)
+        expect(await seenAfter({ username: 'a', is_full_admin: true, player_ids: [], unread_briefing_player_ids: [3] })).toBe(0)
+        expect(await seenAfter({ username: 'a', player_ids: [3], unread_briefing_player_ids: [3] }, 'anonymous')).toBe(0)
+      })
+    })
 
     it('the briefing plays in one player with a list', async () => {
       await signInWith(TWO)

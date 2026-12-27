@@ -33,6 +33,7 @@ from app.deps import (
     covering_grant,
     get_team_or_404,
     has_covering_grant,
+    self_editable_player_ids,
 )
 from app.models import AdminUser, Player, PlayerImage, PlayerVideo, Team, VideoClip
 from app.models.video_clip import player_briefing, player_highlights
@@ -319,6 +320,22 @@ def get_player(player_id: int, db: DbSession, user: OptionalUser) -> PlayerDetai
     public = _public_player(player, can_write_team(db, user, player.team_id))
     highlights = player_highlights(player.team.clips, player, {g.id: g for g in player.team.games if g.is_public})
     return PlayerDetailOut(**public.model_dump(), highlights=highlights, briefing=_player_briefing(player) if can_access_player_briefing(db, user, player) else None, can_edit_briefing=can_edit_team_briefing(db, user, player.team))
+
+
+class BriefingSeenIn(BaseModel):
+    clip_ids: list[int] = Field(max_length=1000)
+
+
+@router.post("/players/{player_id}/briefing/seen", status_code=status.HTTP_204_NO_CONTENT)
+def mark_briefing_seen(player_id: int, payload: BriefingSeenIn, db: DbSession, user: RequireUser) -> None:
+    """The linked player opened their briefing; the client sends the clip ids it rendered (#750)."""
+    player = _get_player_or_404(db, player_id)
+    if player.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
+    if player.id not in self_editable_player_ids(db, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the linked player can mark it seen")
+    player.briefing_seen_clip_ids = sorted(set(payload.clip_ids))
+    db.commit()
 
 
 @router.post(
