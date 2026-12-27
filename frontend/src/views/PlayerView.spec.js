@@ -728,6 +728,26 @@ describe('PlayerView', () => {
         expect(useAuth().user.value.unread_briefing_player_ids).not.toContain(3)
       })
 
+      it('marks it seen when /auth/me resolves after the player has loaded', async () => {
+        const base = okFetch()
+        let resolveMe
+        const me = new Promise((r) => { resolveMe = r })
+        global.fetch = vi.fn((url) =>
+          url === '/api/auth/me' ? me
+            : url === '/api/players/3' ? respond({ ...PLAYER, briefing: TWO })
+            : base(url),
+        )
+        useAuth().user.value = null // a fresh page load: nobody is signed in yet
+        const session = useAuth().checkSession()
+        await mountAt('/players/3')
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(0)
+        resolveMe({ ok: true, status: 200, json: async () => ({ username: 'a', player_ids: [3], unread_briefing_player_ids: [3] }) })
+        await session
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(1)
+      })
+
       it('does not mark it seen when nothing is unread, for an admin, or in the anonymous preview', async () => {
         const { previewMode } = await import('../composables/useAuth')
         const seenAfter = async (me, preview = null) => {
