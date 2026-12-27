@@ -128,15 +128,21 @@ function onCaptionEditing(open, hold) {
 const lightbox = ref(null)
 
 // #750: the linked player opening their briefing clears the account-menu cue. Silent on error: the next visit retries.
+let markingSeen = false // the watch can re-fire while the POST is in flight
 async function markBriefingSeen(p) {
-  if (!isMine.value || !p.briefing?.length || !user.value?.unread_briefing_player_ids?.includes(p.id)) return
+  if (markingSeen || !isMine.value || !p?.briefing?.length || !user.value?.unread_briefing_player_ids?.includes(p.id)) return
+  markingSeen = true
   try {
     await apiFetch(`/players/${p.id}/briefing/seen`, { method: 'POST', body: { clip_ids: p.briefing.map((c) => c.id) } })
     user.value.unread_briefing_player_ids = user.value.unread_briefing_player_ids.filter((id) => id !== p.id)
   } catch {
     // a hint only
+  } finally {
+    markingSeen = false
   }
 }
+// Driven by a watch, not load(): on a hard load /auth/me can resolve after the player.
+watch([player, isMine], () => markBriefingSeen(player.value), { immediate: true })
 
 async function load() {
   const id = route.params.id
@@ -163,7 +169,6 @@ async function load() {
     team.value = t
     document.title = pageTitle(`${p.name} · ${t.name}`, p.name_en)
     setJsonLd(playerJsonLd(p, t, location.origin + route.path, `${location.origin}/${teamSlug(t)}`))
-    markBriefingSeen(p)
     await nextTick()
     if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView({ block: 'start' }) // router scrolls before the async load
   } catch (e) {
@@ -282,7 +287,7 @@ watch(() => route.params.id, load, { immediate: true })
         </div>
         <p v-else class="text-sm text-muted">אין תמונות עדיין.</p>
       </section>
-      <section v-if="canSeeBriefing" id="player-briefing" class="card space-y-3">
+      <section v-if="canSeeBriefing" id="player-briefing" class="card scroll-mt-24 space-y-3">
         <div class="section-header flex-wrap">
           <h2 class="section-title">תדריך וידאו אישי</h2>
           <span class="badge badge-muted">{{ player.briefing.length }}</span>

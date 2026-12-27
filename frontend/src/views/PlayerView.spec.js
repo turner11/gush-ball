@@ -40,6 +40,7 @@ const RESPONSES = {
 const okFetch = () =>
   vi.fn((url) => Promise.resolve({ ok: true, status: 200, json: async () => RESPONSES[url] }))
 
+const mounted = []
 async function mountAt(path, options = {}) {
   const router = createRouter({
     history: createWebHistory(),
@@ -57,6 +58,7 @@ async function mountAt(path, options = {}) {
   router.push(path)
   await router.isReady()
   const wrapper = mount(PlayerView, { global: { plugins: [router] }, ...options })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
 }
@@ -74,6 +76,7 @@ describe('PlayerView', () => {
     scrollIntoView = Element.prototype.scrollIntoView = vi.fn()
   })
   afterEach(() => {
+    mounted.splice(0).forEach((w) => w.unmount()) // a live view would react to the next test's sign-in
     delete Element.prototype.scrollIntoView
     document.body.innerHTML = ''
     vi.restoreAllMocks()
@@ -726,17 +729,20 @@ describe('PlayerView', () => {
       })
 
       it('does not mark it seen when nothing is unread, for an admin, or in the anonymous preview', async () => {
-        await signInWith(TWO)
-        await mountAt('/players/3')
-        await signInWith(TWO, { username: 'a', is_full_admin: true, player_ids: [], unread_briefing_player_ids: [3] })
-        await mountAt('/players/3')
-        await signInWith(TWO, { username: 'a', player_ids: [3], unread_briefing_player_ids: [3] })
         const { previewMode } = await import('../composables/useAuth')
-        previewMode.value = 'anonymous'
-        await mountAt('/players/3')
-        previewMode.value = null
-        await flushPromises()
-        expect(seenCalls()).toHaveLength(0)
+        const seenAfter = async (me, preview = null) => {
+          await signInWith(TWO, me)
+          previewMode.value = preview
+          const wrapper = await mountAt('/players/3')
+          await flushPromises()
+          const count = seenCalls().length
+          wrapper.unmount()
+          previewMode.value = null
+          return count
+        }
+        expect(await seenAfter(undefined)).toBe(0)
+        expect(await seenAfter({ username: 'a', is_full_admin: true, player_ids: [], unread_briefing_player_ids: [3] })).toBe(0)
+        expect(await seenAfter({ username: 'a', player_ids: [3], unread_briefing_player_ids: [3] }, 'anonymous')).toBe(0)
       })
     })
 
