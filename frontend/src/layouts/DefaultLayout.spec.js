@@ -131,7 +131,7 @@ describe('DefaultLayout', () => {
         'GET /api/team-requests': () => jsonRes(teamRequests),
       })
       const { default: DefaultLayout } = await import('./DefaultLayout.vue')
-      const wrapper = mount(DefaultLayout, { global: { plugins: [router], attachTo: document.body } })
+      const wrapper = mount(DefaultLayout, { global: { plugins: [router] }, attachTo: document.body })
       await flushPromises()
       return wrapper
     }
@@ -141,9 +141,8 @@ describe('DefaultLayout', () => {
       const w = await mountAs({ is_admin: false, team_ids: [], unread_briefing_player_ids: [3] })
       expect(trigger(w).find('.badge-count').text()).toBe('1')
       expect(trigger(w).attributes('aria-label')).toContain('תדריך וידאו חדש')
-      await trigger(w).trigger('pointerdown', { button: 0, ctrlKey: false })
-      await flushPromises()
-      expect(document.body.querySelector('a[href="/players/3#player-briefing"]')).not.toBeNull()
+      const body = await openMenu(trigger(w))
+      expect(body.find('[role=menuitem][href="/players/3#player-briefing"]').exists()).toBe(true)
       w.unmount()
     })
 

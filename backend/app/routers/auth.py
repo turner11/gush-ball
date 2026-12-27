@@ -34,6 +34,7 @@ from app.deps import (
     self_editable_player_ids,
 )
 from app.models import AdminUser, FavoriteTeam, Membership, Player, TeamRequest
+from app.models.video_clip import has_unread_briefing
 from app.security import Email, Username, hash_password, password_fingerprint, verify_password
 
 log = logging.getLogger(__name__)
@@ -130,6 +131,8 @@ def _session_user(db: Session, user: AdminUser) -> dict[str, Any]:
     team_ids = admin_team_ids(db, user) if admin else []
     memberships = db.scalars(select(Membership).where(Membership.user_id == user.id).order_by(Membership.id))
     player_ids = self_editable_player_ids(db, user)
+    # ponytail: loads the team's clips per linked player (1-2 rows) on every /auth/me; a SQL count if it ever shows up in timings
+    players = list(db.scalars(select(Player).where(Player.id.in_(player_ids)).order_by(Player.id)))
     out: dict[str, Any] = {
         "username": user.username,
         "display_name": user.display_name,
@@ -141,7 +144,8 @@ def _session_user(db: Session, user: AdminUser) -> dict[str, Any]:
         "member_team_ids": member_team_ids(db, user),
         "clubs": admin_clubs(db, user),
         "player_ids": player_ids,
-        "player_team_ids": sorted(set(db.scalars(select(Player.team_id).where(Player.id.in_(player_ids))))),
+        "player_team_ids": sorted({p.team_id for p in players}),
+        "unread_briefing_player_ids": [p.id for p in players if has_unread_briefing(p.team.clips, p)],
         "favorite_team_ids": list(
             db.scalars(select(FavoriteTeam.team_id).where(FavoriteTeam.user_id == user.id).order_by(FavoriteTeam.team_id))
         ),
