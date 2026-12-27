@@ -712,6 +712,34 @@ describe('PlayerView', () => {
       { id: 2, game_id: null, section: null, note: 'ב', source_url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb', start: null, end: null, player_ids: [3] },
     ]
 
+    describe('unread cue (#750)', () => {
+      const seenCalls = () => global.fetch.mock.calls.filter((c) => c[0] === '/api/players/3/briefing/seen')
+
+      it('marks the briefing seen for the linked player with an unread briefing', async () => {
+        await signInWith(TWO, { username: 'a', player_ids: [3], unread_briefing_player_ids: [3] })
+        await mountAt('/players/3')
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(1)
+        expect(seenCalls()[0][1].method).toBe('POST')
+        expect(JSON.parse(seenCalls()[0][1].body)).toEqual({ clip_ids: [1, 2] })
+        expect(useAuth().user.value.unread_briefing_player_ids).not.toContain(3)
+      })
+
+      it('does not mark it seen when nothing is unread, for an admin, or in the anonymous preview', async () => {
+        await signInWith(TWO)
+        await mountAt('/players/3')
+        await signInWith(TWO, { username: 'a', is_full_admin: true, player_ids: [], unread_briefing_player_ids: [3] })
+        await mountAt('/players/3')
+        await signInWith(TWO, { username: 'a', player_ids: [3], unread_briefing_player_ids: [3] })
+        const { previewMode } = await import('../composables/useAuth')
+        previewMode.value = 'anonymous'
+        await mountAt('/players/3')
+        previewMode.value = null
+        await flushPromises()
+        expect(seenCalls()).toHaveLength(0)
+      })
+    })
+
     it('the briefing plays in one player with a list', async () => {
       await signInWith(TWO)
       const wrapper = await mountAt('/players/3')

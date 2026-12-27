@@ -930,3 +930,54 @@ def test_player_highlights_include_personal_clips(client: TestClient, db_session
     got = client.get(f"/players/{player.id}").json()["highlights"]
     assert sorted(c["section"] for c in got[:2]) == ["both", "personal"]
     assert [c["section"] for c in got[2:]] == ["no game"]
+
+
+# --- #750: unread player-briefing cue ---
+
+
+def _unread(client: TestClient) -> list[int]:
+    return client.get("/auth/me").json()["unread_briefing_player_ids"]
+
+
+def test_unread_briefing_until_seen(client: TestClient, db_session: Session, own_team: Team) -> None:
+    user = _login_user(client, db_session, "me", Membership(team_id=own_team.id, role="member"))
+    player = _player(db_session, own_team, user=user)
+    first = _p_clip(db_session, own_team, [player.id])
+    older = _p_clip(db_session, own_team, [player.id], in_player_briefing=False)
+    _p_clip(db_session, own_team, [player.id + 100])  # tagged to someone else
+    assert _unread(client) == [player.id]
+
+    assert client.post(f"/players/{player.id}/briefing/seen", json={"clip_ids": [first.id]}).status_code == 204
+    assert _unread(client) == []
+
+    fresh = _p_clip(db_session, own_team, [player.id])
+    assert _unread(client) == [player.id]
+    client.post(f"/players/{player.id}/briefing/seen", json={"clip_ids": [first.id, fresh.id]})
+    assert _unread(client) == []
+
+    older.in_player_briefing = True  # an older clip flagged P after the player looked
+    db_session.commit()
+    assert _unread(client) == [player.id]
+
+
+def test_briefing_seen_only_by_linked_player(client: TestClient, db_session: Session, own_team: Team) -> None:
+    linked = _make_user(db_session, "linked", Membership(team_id=own_team.id, role="pending"))
+    player = _player(db_session, own_team, user=linked)
+    gone = _player(db_session, own_team, name="Gone")
+    gone.deleted_at = datetime.now(UTC)
+    db_session.commit()
+    url = f"/players/{player.id}/briefing/seen"
+    body = {"clip_ids": [1]}
+
+    assert client.post(url, json=body).status_code == 401
+    _login_user(client, db_session, "admin", Membership(team_id=own_team.id, role="admin"))
+    assert client.post(url, json=body).status_code == 403
+    assert client.post(f"/players/{gone.id}/briefing/seen", json=body).status_code == 404
+    client.post("/auth/logout")
+    _login_user(client, db_session, "mate", Membership(team_id=own_team.id, role="member"))
+    assert client.post(url, json=body).status_code == 403
+    client.post("/auth/logout")
+    assert client.post("/auth/login", json={"username": "linked", "password": "password123"}).status_code == 200
+    assert client.post(url, json=body).status_code == 403  # pending: no live grant
+    db_session.refresh(player)
+    assert player.briefing_seen_clip_ids == []

@@ -122,6 +122,43 @@ describe('DefaultLayout', () => {
     })
   })
 
+  describe('unread-briefing badge (#750)', () => {
+    async function mountAs(me, memberships = [], teamRequests = []) {
+      mockFetch({
+        'GET /api/teams': () => jsonRes(TEAMS),
+        'GET /api/auth/me': () => jsonRes({ display_name: 'Dana', ...me }),
+        'GET /api/memberships': () => jsonRes([...memberships, { id: 99, role: 'member' }]),
+        'GET /api/team-requests': () => jsonRes(teamRequests),
+      })
+      const { default: DefaultLayout } = await import('./DefaultLayout.vue')
+      const wrapper = mount(DefaultLayout, { global: { plugins: [router], attachTo: document.body } })
+      await flushPromises()
+      return wrapper
+    }
+    const trigger = (w) => w.find('button[aria-label*="תפריט חשבון"]')
+
+    it('badges the account button and links to the briefing', async () => {
+      const w = await mountAs({ is_admin: false, team_ids: [], unread_briefing_player_ids: [3] })
+      expect(trigger(w).find('.badge-count').text()).toBe('1')
+      expect(trigger(w).attributes('aria-label')).toContain('תדריך וידאו חדש')
+      await trigger(w).trigger('pointerdown', { button: 0, ctrlKey: false })
+      await flushPromises()
+      expect(document.body.querySelector('a[href="/players/3#player-briefing"]')).not.toBeNull()
+      w.unmount()
+    })
+
+    it('shows no badge when nothing is unread', async () => {
+      const w = await mountAs({ is_admin: false, team_ids: [], unread_briefing_player_ids: [] })
+      expect(w.find('.badge-count').exists()).toBe(false)
+    })
+
+    it('adds to the pending-request count', async () => {
+      const pending = [{ id: 1, role: 'pending' }, { id: 2, role: 'pending' }]
+      const w = await mountAs({ is_admin: true, team_ids: [1], unread_briefing_player_ids: [3] }, pending)
+      expect(trigger(w).find('.badge-count').text()).toBe('3')
+    })
+  })
+
   it('a meta.fill route drops the lg padding and footer and fills the viewport; others keep them', async () => {
     mockFetch({ 'GET /api/teams': () => jsonRes(TEAMS) })
     const { default: DefaultLayout } = await import('./DefaultLayout.vue')
