@@ -408,19 +408,71 @@ describe('TeamContentSection', () => {
     const optionEls = () => new DOMWrapper(document.body).findAll('[role=option]')
     const bodyOf = (method) => JSON.parse(global.fetch.mock.calls.find(([, o]) => o?.method === method)[1].body)
 
-    it('lists games oldest first and mutes past games', async () => {
-      const w = await mountPosts([], {
-        'GET /api/teams/1/games': () =>
-          jsonRes([
-            { id: 8, scheduled_at: '2999-01-01T18:00:00', opponent: { name: 'עתיד' } },
-            { id: 7, scheduled_at: '2000-01-01T18:00:00', opponent: { name: 'עבר' } },
-          ]),
-      })
+    const MIXED = [
+      { id: 1, scheduled_at: '2000-01-01T18:00:00', opponent: { name: 'עבר2000' } },
+      { id: 2, scheduled_at: '2999-01-01T18:00:00', opponent: { name: 'עתיד2999' } },
+      { id: 3, scheduled_at: '2001-01-01T18:00:00', opponent: { name: 'עבר2001' } },
+      { id: 4, scheduled_at: '2998-01-01T18:00:00', opponent: { name: 'עתיד2998' } },
+    ]
+    const mixedGames = { 'GET /api/teams/1/games': () => jsonRes(MIXED) }
+    const pick = (w, text) => w.findAll('button').find((b) => b.text().startsWith(text))
+
+    it('lists upcoming games soonest first, then played games latest first, played muted', async () => {
+      const w = await mountPosts([], mixedGames)
       await openGames(w)
       const options = optionEls()
-      expect(options.map((o) => o.text())).toEqual(['ללא משחק', expect.stringContaining('עבר'), expect.stringContaining('עתיד')])
-      expect(options[1].classes()).toContain('text-muted')
+      expect(options.map((o) => o.text())).toEqual([
+        'ללא משחק',
+        expect.stringContaining('עתיד2998'),
+        expect.stringContaining('עתיד2999'),
+        expect.stringContaining('עבר2001'),
+        expect.stringContaining('עבר2000'),
+      ])
+      expect(options[1].classes()).not.toContain('text-muted')
       expect(options[2].classes()).not.toContain('text-muted')
+      expect(options[3].classes()).toContain('text-muted')
+      expect(options[4].classes()).toContain('text-muted')
+    })
+
+    it('quick-pick buttons set the next or last game, show it pressed, and a second tap clears it', async () => {
+      const w = await mountPosts([], { ...mixedGames, 'POST /api/teams/1/posts': () => jsonRes({ id: 1 }, 201) })
+      const next = pick(w, 'המשחק הבא')
+      const last = pick(w, 'המשחק האחרון')
+      expect(next.text()).toBe('המשחק הבא · נגד עתיד2998')
+      expect(last.text()).toBe('המשחק האחרון · נגד עבר2001')
+      await next.trigger('click')
+      expect(next.attributes('aria-pressed')).toBe('true')
+      expect(last.attributes('aria-pressed')).toBe('false')
+      expect(w.get('#posts-game_id').text()).toContain('עתיד2998')
+      await last.trigger('click')
+      await w.find('#posts-title').setValue('סיכום')
+      await w.find('form').trigger('submit')
+      await flushPromises()
+      expect(bodyOf('POST').game_id).toBe(3)
+    })
+
+    it('a second tap on a pressed quick pick clears the game', async () => {
+      const w = await mountPosts([], mixedGames)
+      const last = pick(w, 'המשחק האחרון')
+      await last.trigger('click')
+      await last.trigger('click')
+      expect(last.attributes('aria-pressed')).toBe('false')
+      expect(w.get('#posts-game_id').text()).toContain('ללא משחק')
+    })
+
+    it('hides a quick pick when there is no such game', async () => {
+      const onlyFuture = await mountPosts([], { 'GET /api/teams/1/games': () => jsonRes([MIXED[1]]) })
+      expect(pick(onlyFuture, 'המשחק הבא')).toBeTruthy()
+      expect(pick(onlyFuture, 'המשחק האחרון')).toBeUndefined()
+      const onlyPast = await mountPosts([], { 'GET /api/teams/1/games': () => jsonRes([MIXED[0]]) })
+      expect(pick(onlyPast, 'המשחק הבא')).toBeUndefined()
+      expect(pick(onlyPast, 'המשחק האחרון')).toBeTruthy()
+    })
+
+    it('shows the next game pressed when editing a post linked to it', async () => {
+      const w = await mountPosts([{ id: 3, title: 'פוסט', game_id: 4 }], mixedGames)
+      await w.findAll('button').find((b) => b.text() === 'עריכה').trigger('click')
+      expect(pick(w, 'המשחק הבא').attributes('aria-pressed')).toBe('true')
     })
 
     it('posts the chosen game_id as a number', async () => {
@@ -439,6 +491,7 @@ describe('TeamContentSection', () => {
       expect(w.get('#posts-game_id-error').text()).toBe('טעינת המשחקים נכשלה')
       await openGames(w)
       expect(optionEls().map((o) => o.text())).toEqual(['ללא משחק'])
+      expect(pick(w, 'המשחק')).toBeUndefined()
       const Section = await importSection()
       global.fetch.mockClear()
       // no flush: sequential loading would only have fired the first fetch by now

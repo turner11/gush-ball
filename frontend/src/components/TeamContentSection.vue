@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 
 import { apiFetch } from '../lib/api'
 import { formatDateTime } from '../lib/format'
-import { byDate, isPast } from '../lib/games'
+import { splitGames } from '../lib/games'
 import { renderMarkdown } from '../lib/markdown'
 import { isExpired } from '../lib/posts'
 import { useTeamContent } from '../composables/useTeamContent'
@@ -142,16 +142,23 @@ async function onDeleteConfirmed() {
 
 const games = ref([])
 const gamesFailed = ref(false)
+const split = computed(() => splitGames(games.value))
 const gameOptions = computed(() =>
-  games.value.map((g) => ({
+  [...split.value.upcoming, ...split.value.past].map((g, i) => ({
     value: String(g.id),
     label: `${formatDateTime(g.scheduled_at)} · ${g.opponent.name}`,
-    muted: isPast(g),
+    muted: i >= split.value.upcoming.length,
   })),
+)
+const quickPicks = computed(() =>
+  [
+    { text: 'המשחק הבא', game: split.value.upcoming[0] },
+    { text: 'המשחק האחרון', game: split.value.past[0] },
+  ].filter((p) => p.game),
 )
 async function loadGames() {
   try {
-    games.value = ((await apiFetch(`/teams/${props.ownerId}/games`)) ?? []).sort(byDate)
+    games.value = (await apiFetch(`/teams/${props.ownerId}/games`)) ?? []
   } catch {
     gamesFailed.value = true // the picker keeps only "ללא משחק"
   }
@@ -244,6 +251,19 @@ onMounted(() => Promise.all([props.fields.some((f) => f.type === 'game') && load
             :model-value="form[field.key] == null ? '' : String(form[field.key])"
             @update:model-value="(v) => (form[field.key] = v ? Number(v) : null)"
           />
+          <div v-if="quickPicks.length" role="group" aria-label="בחירה מהירה" class="mt-2 flex flex-wrap gap-2">
+            <button
+              v-for="p in quickPicks"
+              :key="p.text"
+              type="button"
+              class="btn-secondary flex-1 sm:flex-none"
+              :aria-pressed="form[field.key] === p.game.id"
+              :class="form[field.key] === p.game.id && 'ring-2 ring-team'"
+              @click="form[field.key] = form[field.key] === p.game.id ? null : p.game.id"
+            >
+              {{ p.text }} · נגד {{ p.game.opponent.name }}
+            </button>
+          </div>
           <p v-if="gamesFailed" :id="`${resource}-${field.key}-error`" class="mt-1 text-sm text-muted">טעינת המשחקים נכשלה</p>
         </template>
         <template v-else>
