@@ -144,9 +144,11 @@ onMounted(load)
             </RouterLink>
             <RouterLink :to="'/' + teamSlug(team)" class="text-sm text-muted" dir="ltr">/{{ teamSlug(team) }}</RouterLink>
             <span v-if="team.league_url_suggestion" class="badge-loss">ליגה חדשה זוהתה</span>
-            <RouterLink :to="{ name: 'admin-team-edit', params: { id: team.id } }" class="btn-ghost ms-auto">עריכה</RouterLink>
-            <button v-if="canDuplicate(team)" type="button" class="btn-ghost" :aria-label="`שכפול ${team.name}`" @click="openDuplicate(team)">שכפול</button>
-            <button v-if="fullAdmin" type="button" class="btn-danger-ghost" @click="confirmDelete(team.id)">מחיקה</button>
+            <span class="ms-auto inline-flex gap-1">
+              <RouterLink :to="{ name: 'admin-team-edit', params: { id: team.id } }" class="btn-ghost">עריכה</RouterLink>
+              <button v-if="canDuplicate(team)" type="button" class="btn-ghost" :aria-label="`שכפול ${team.name}`" @click="openDuplicate(team)">שכפול</button>
+              <button v-if="fullAdmin" type="button" class="btn-danger-ghost" @click="confirmDelete(team.id)">מחיקה</button>
+            </span>
           </li>
         </ul>
         <div v-else-if="teams.length" class="empty-state" aria-live="polite">
