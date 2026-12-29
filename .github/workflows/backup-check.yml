@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       db:
-        image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24  # = prod db
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73  # = prod db
         env:
           POSTGRES_USER: gush_ball
           POSTGRES_PASSWORD: gush_ball
@@ -44,9 +44,12 @@ jobs:
         env:
           DB: ${{ job.services.db.id }}
         run: |
-          # stderr stays out of the log: this repo is public and Postgres DETAIL lines quote row values.
+          # Raw stderr stays out of the log: this repo is public and Postgres DETAIL/CONTEXT lines quote row values.
+          # Only pg_restore's own lines are printed (the failing TOC entry and the error), with quoted text masked.
           docker exec -i "$DB" pg_restore -U gush_ball -d gush_ball --no-owner --exit-on-error < newest.dump 2> restore.err \
-            || { echo "::error::restore failed ($(wc -l < restore.err) error lines, not printed: public logs)"; exit 1; }
+            || { docker exec -i "$DB" pg_restore -l < newest.dump | grep 'version:'
+                 grep -E '^(pg_restore:|Command was:)' restore.err | sed -E "s/\"[^\"]*\"/\"…\"/g; s/'[^']*'/'…'/g" | cut -c1-200
+                 echo "::error::restore failed ($(wc -l < restore.err) stderr lines; values masked: public logs)"; exit 1; }
           teams=$(docker exec "$DB" psql -U gush_ball -d gush_ball -tAc 'select count(*) from teams')
           games=$(docker exec "$DB" psql -U gush_ball -d gush_ball -tAc 'select count(*) from games')
           echo "restored: $teams teams, $games games"

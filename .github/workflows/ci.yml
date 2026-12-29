@@ -20,6 +20,12 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -q
       - run: uv run pip-audit --skip-editable
+      # The backup's pg_dump and the backup check's restore must run prod's exact Postgres: a newer server's dump can
+      # fail to restore on an older minor (17.12 dumps broke a 17.11 restore). Dependabot can't bump the workflow pin.
+      - name: Postgres pins match prod
+        run: |
+          pins=$(grep -ohE 'postgres:[^ ]+@sha256:[0-9a-f]+' ../docker-compose.prod.yml ../backup/Dockerfile ../.github/workflows/backup-check.yml | sort -u)
+          [ "$(echo "$pins" | wc -l)" = 1 ] || { echo "::error::postgres pins differ, set all three to prod's:"; echo "$pins"; exit 1; }
 
   frontend:
     runs-on: ubuntu-latest

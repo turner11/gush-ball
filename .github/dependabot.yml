@@ -21,7 +21,7 @@ updates:
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
   - package-ecosystem: docker
-    directories: ["/backend", "/frontend", "/.docker/runner-claude"]
+    directories: ["/backend", "/frontend", "/backup", "/.docker/runner-claude"]
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
   - package-ecosystem: docker-compose
