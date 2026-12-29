@@ -260,6 +260,32 @@ describe('AdminTeamEditView', () => {
     expect(patchBody).not.toHaveProperty('ibasketball_league_url')
   })
 
+  it('a stale tab saved twice never undoes a league swap made elsewhere', async () => {
+    const swapped = { ...TEAM, ibasketball_league_url: null, manual_league_id: 5 }
+    const bodies = []
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes(TEAM), // loaded before the swap
+      'PATCH /api/teams/1': (options) => {
+        bodies.push(JSON.parse(options.body))
+        return jsonRes(swapped)
+      },
+      ...CONTENT_HANDLERS,
+    })
+    const wrapper = await mountView()
+    for (let save = 0; save < 2; save++) {
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+
+    expect(bodies).toHaveLength(2)
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty('manual_league_id')
+      expect(body).not.toHaveProperty('ibasketball_league_url')
+    }
+    expect(wrapper.find('#team-manual_league_id').element.value).toBe('5')
+    expect(wrapper.text()).toContain('נשמר')
+  })
+
   it('disables the league select while a URL is set, and the URL inputs while a league is chosen', async () => {
     mockFetch({ 'GET /api/teams/1': () => jsonRes(TEAM), ...CONTENT_HANDLERS })
     const wrapper = await mountView()

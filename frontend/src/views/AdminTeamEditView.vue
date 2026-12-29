@@ -132,6 +132,9 @@ async function onSubmit() {
     const updated = await update(teamId, payload)
     if (updated && !error.value) {
       team.value = updated
+      // Follow the server, or a league swapped elsewhere looks like an edit on the next save and gets undone.
+      for (const key of LEAGUE_SOURCE_KEYS) form[key] = updated[key] ?? ''
+      await nextTick() // watch(form) clears `saved`
       saved.value = true
     }
   } finally {
