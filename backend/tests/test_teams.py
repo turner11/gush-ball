@@ -8,7 +8,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import scrape_club
-from app.models import AdminUser, Club, ManualLeague, Membership, Player, PlayerImage, PlayerVideo, Team
+from app.models import (
+    AdminUser,
+    Club,
+    ManualLeague,
+    Membership,
+    Player,
+    PlayerImage,
+    PlayerVideo,
+    Team,
+)
 from app.routers import teams as teams_router
 
 

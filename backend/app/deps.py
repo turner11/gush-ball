@@ -144,7 +144,7 @@ def can_admin_club(db: Session, user: AdminUser, club: str | None) -> bool:
     return user.is_full_admin or (club is not None and club in admin_clubs(db, user))
 
 
-def check_club_scope(db: Session, admin: AdminUser, club: str) -> None:
+def check_club_scope(db: Session, admin: AdminUser, club: str | None) -> None:
     if not can_admin_club(db, admin, club):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Not allowed for club {club!r}")
 
