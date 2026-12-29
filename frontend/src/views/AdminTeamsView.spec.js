@@ -228,6 +228,31 @@ describe('AdminTeamsView', () => {
     expect(wrapper.find('a.badge-loss').exists()).toBe(false)
   })
 
+  it('shows the manual leagues link to a full admin and a club admin, not a team admin', async () => {
+    const { useAuth } = await import('../composables/useAuth')
+    const { default: AdminTeamsView } = await import('./AdminTeamsView.vue')
+    const router = createRouter({
+      history: createWebHistory(),
+      routes: [
+        { path: '/:p(.*)*', component: { template: '<div/>' } },
+        { path: '/admin/teams/:id', name: 'admin-team-edit', component: { template: '<div/>' } },
+        { path: '/admin/teams/import', name: 'admin-teams-import', component: { template: '<div/>' } },
+        { path: '/admin/teams/batch', name: 'admin-teams-batch-edit', component: { template: '<div/>' } },
+      ],
+    })
+    const hasLink = async (me) => {
+      mockFetch({ 'GET /api/teams': () => jsonRes(TEAMS), 'GET /api/auth/me': () => jsonRes(me) })
+      await useAuth().checkSession()
+      const wrapper = mount(AdminTeamsView, { global: { plugins: [router] } })
+      await flushPromises()
+      return wrapper.find('a[href="/admin/leagues"]').exists()
+    }
+
+    expect(await hasLink({ id: 1, team_id: null, team_ids: null })).toBe(true)
+    expect(await hasLink({ id: 3, team_id: 1, team_ids: [1], clubs: ['Gush'] })).toBe(true)
+    expect(await hasLink({ id: 2, team_id: 1, team_ids: [1], clubs: [] })).toBe(false)
+  })
+
   it('shows the club import link to a full admin only', async () => {
     const { useAuth } = await import('../composables/useAuth')
     const { default: AdminTeamsView } = await import('./AdminTeamsView.vue')

@@ -68,6 +68,7 @@ const router = createRouter({
     { path: '/admin/clubs/:id', name: 'admin-club-edit', component: () => import('../views/AdminClubEditView.vue'), meta: admin('ניהול מועדון', 'admin-clubs') },
     { path: '/admin/teams', name: 'admin-teams', component: () => import('../views/AdminTeamsView.vue'), meta: admin('ניהול קבוצות') },
     { path: '/admin/users', name: 'admin-users', component: () => import('../views/AdminUsersView.vue'), meta: admin('ניהול משתמשים', 'admin-home') },
+    { path: '/admin/leagues', name: 'admin-manual-leagues', component: () => import('../views/AdminManualLeaguesView.vue'), meta: admin('ליגות ידניות', 'admin-teams') },
     { path: '/admin/teams/import', name: 'admin-teams-import', component: () => import('../views/AdminClubImportView.vue'), meta: admin('ייבוא קבוצות מאגודה', 'admin-teams') },
     { path: '/admin/teams/batch', name: 'admin-teams-batch-edit', component: () => import('../views/AdminTeamsBatchEditView.vue'), meta: admin('עריכת קבוצות', 'admin-teams') },
     { path: '/admin/teams/:id', name: 'admin-team-edit', component: () => import('../views/AdminTeamEditView.vue'), meta: admin('עריכת קבוצה', 'admin-teams') },
