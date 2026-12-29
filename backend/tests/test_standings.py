@@ -255,5 +255,5 @@ def test_member_only_grant_cannot_write_standings(
     db_session.flush()
     db_session.add(Membership(user_id=user.id, team_id=own_team.id, role="member"))
     db_session.commit()
-    client.post("/auth/login", json={"username": "member", "password": "password123"})
-    assert client.post("/standings", json=_row()).status_code in (401, 403)
+    assert client.post("/auth/login", json={"username": "member", "password": "password123"}).status_code == 200
+    assert client.post("/standings", json=_row()).status_code == 403

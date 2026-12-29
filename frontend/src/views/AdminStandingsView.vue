@@ -59,16 +59,14 @@ const ownManualLeagues = computed(() => {
 const writableLeagues = computed(() => ownManualLeagues.value.filter((l) => !syncLeagues.value.some((s) => s.name === l.name)))
 const canWrite = (leagueName) => fullAdmin.value || writableLeagues.value.some((l) => l.name === leagueName)
 // New rows go only to current-season leagues; old ones stay editable (same rule as the team page's picker).
-const currentLeagues = computed(() =>
-  writableLeagues.value.filter((l) => manualLeagues.value.current_season == null || l.season === manualLeagues.value.current_season),
-)
+const isCurrent = (l) => manualLeagues.value.current_season == null || l.season === manualLeagues.value.current_season
+const currentLeagues = computed(() => writableLeagues.value.filter(isCurrent))
 const formLeagues = computed(() => {
   const own = writableLeagues.value.find((l) => l.name === editing.value?.league_name)
   return own && !currentLeagues.value.includes(own) ? [...currentLeagues.value, own] : currentLeagues.value
 })
 const showForm = computed(() => fullAdmin.value || formLeagues.value.length > 0)
-const leagueOptionLabel = (l) =>
-  manualLeagues.value.current_season == null || l.season === manualLeagues.value.current_season ? l.name : `${l.name} (${seasonLabel(l.season)})`
+const leagueOptionLabel = (l) => (isCurrent(l) ? l.name : `${l.name} (${seasonLabel(l.season)})`)
 
 // A full admin starts on the selected league; a scoped admin on it only if writable, else their one league, else a forced choice.
 function defaultLeague() {
@@ -113,6 +111,8 @@ const leagueRows = computed(() =>
     ? rows.value.filter((r) => r.league_name === selectedLeague.value)
     : rows.value.filter((r) => leagues.value.includes(r.league_name)), // all: stays within a team admin's scope
 )
+// Whether a scoped admin can add a row to what the filter shows ("all leagues": to any of theirs).
+const canAddHere = computed(() => currentLeagues.value.some((l) => !selectedLeague.value || l.name === selectedLeague.value))
 const showActions = computed(() => leagueRows.value.some((r) => canWrite(r.league_name)))
 const tableFields = computed(() => (selectedLeague.value ? TABLE_FIELDS : FIELDS))
 
@@ -274,11 +274,11 @@ async function onDelete(row) {
             </tbody>
           </table>
         </div>
-        <p v-else-if="!fullAdmin && !(showForm && canWrite(selectedLeague))" class="empty-state">
+        <p v-else-if="!fullAdmin && !ownManualLeagues.length" class="empty-state">
           לא נמצאה טבלת ליגה עבור הקבוצה. הריצו סנכרון טבלת ליגה בעמוד הראשי.
           <RouterLink :to="{ name: 'admin-home' }" class="section-link">לסנכרון</RouterLink>
         </p>
-        <p v-else-if="!fullAdmin" class="empty-state">אין שורות טבלה עדיין. הוסיפו שורה בטופס.</p>
+        <p v-else-if="!fullAdmin" class="empty-state">אין שורות טבלה עדיין.{{ canAddHere ? ' הוסיפו שורה בטופס.' : '' }}</p>
         <p v-else class="empty-state">אין שורות טבלה עדיין. הוסיפו שורה או הריצו סנכרון בעמוד הראשי.</p>
       </div>
 

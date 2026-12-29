@@ -369,6 +369,21 @@ describe('AdminStandingsView', () => {
     expect(postedBody().league_name).toBe('ליגה ידנית')
   })
 
+  it('an empty manual league never suggests a sync, also under all leagues', async () => {
+    const wrapper = await asManualAdmin()
+    await pickLeague(wrapper, '')
+    expect(wrapper.text()).toContain('הוסיפו שורה בטופס')
+    expect(wrapper.text()).not.toContain('הריצו סנכרון')
+  })
+
+  it('an empty old-season manual league suggests neither a sync nor a missing form', async () => {
+    const wrapper = await asManualAdmin({ manual: { current_season: 2026, leagues: [{ id: 5, name: 'ליגה ישנה', season: 2025 }] } })
+    expect(leagueBox(wrapper).props('modelValue')).toBe('ליגה ישנה')
+    expect(wrapper.text()).toContain('אין שורות טבלה עדיין.')
+    expect(wrapper.text()).not.toContain('הוסיפו שורה בטופס')
+    expect(wrapper.text()).not.toContain('הריצו סנכרון')
+  })
+
   it('scoped admin gets edit buttons only on rows of leagues they can write', async () => {
     const wrapper = await asManualAdmin({
       teamIds: [1, 2],
