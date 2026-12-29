@@ -20,6 +20,7 @@ issue, before starting.
 ## Domain model (the shape and the why — read the code for exact columns)
 
 - `Team`: a team on the site (any ibasketball team; GushBall's teams were the first). Rich: colors, logo, socials, home court, content, and an optional `club`, the name of a `Club` (id, name, ibasketball url; scraped fill-only, full-admin editable). `Team.club` and `Membership.club` are FKs to the unique `clubs.name` with ON UPDATE CASCADE, so a rename keeps club-admin scope.
+- `ManualLeague`: a hand-made league for teams ibasketball doesn't cover (local/amateur leagues, cups) (#758). Its own table, not a `League` row: the nightly league sync deletes every `leagues` row missing from the API. Only a team with no ibasketball URLs may join one (`Team.manual_league_id`, DB CHECK); nothing scrapes it, and its standings rows match by `league_name` and are written by its teams' admins (#759). A team with no source URL is fully manual; a scraped team can be duplicated as an unlinked copy (#760).
 - `Opponent`: **not** a `Team`. Thin: name + logo + source URL, scraped or entered ad hoc. This
   split is deliberate — never fold opponents into the `Team` model to "save a table."
 - `League`: thin: ibasketball id, name, page URL, season start year. Current-season, non-empty leagues only, refilled nightly from `wp-json/sportspress/v2/leagues` (`sync_leagues`, unscoped syncs only). Teams link by `Team.ibasketball_league_url == League.url`, with no FK. Users can request a missing team (#351); follow-ups are #350 (picker), #351, #352.
@@ -123,6 +124,7 @@ Don't build these ahead of their phase, even if a related task makes them tempti
 - Social media embeds (Phase 3)
 - Live/real-time score updates
 - English UI (schema is ready; UI is not)
+- A pluggable scraper / non-ibasketball scrape source: wait for a concrete second source with a real team on it; until then non-IBBA leagues are manual (`ManualLeague`)
 - Admin roles/permissions beyond full admin + club admin + team admin (one user may hold several team/club grants); a linked player's self-edit of their own row is not a role
 
 ## Where things live
