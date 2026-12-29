@@ -323,6 +323,7 @@ describe('AdminTeamsView', () => {
       const { wrapper, router } = await open(FULL, {
         'POST /api/teams/1/duplicate': () => ({ ok: false, status: 409, statusText: 'x', json: async () => ({ detail: 'כבר קיימת קבוצה בשם הזה' }) }),
       })
+      const push = vi.spyOn(router, 'push')
       await rowButton(wrapper).trigger('click')
       await body().find('#duplicate-team-name').setValue('קבוצה א')
       await dialogConfirm().trigger('click')
@@ -330,7 +331,7 @@ describe('AdminTeamsView', () => {
 
       expect(body().find('[role="alert"]').text()).toBe('כבר קיימת קבוצה בשם הזה')
       expect(body().find('#duplicate-team-name').element.value).toBe('קבוצה א')
-      expect(router.currentRoute.value.name).not.toBe('admin-team-edit')
+      expect(push).not.toHaveBeenCalled()
     })
 
     it('disables confirm while the name is blank and while the request is pending', async () => {
