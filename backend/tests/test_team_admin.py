@@ -202,3 +202,43 @@ def test_member_row_grants_no_write_scope(
     _login_user(client, db_session, "mixed", Membership(team_id=own_team.id, role="admin"), Membership(team_id=other_team.id, role="member"))
     assert client.get("/auth/me").json()["team_ids"] == [own_team.id]
     assert client.patch(f"/teams/{other_team.id}", json={"facebook_url": "https://facebook.com/x"}).status_code == 403
+
+
+def test_club_admin_duplicates_team_of_own_club(club_admin_client: TestClient, own_team: Team) -> None:
+    response = club_admin_client.post(f"/teams/{own_team.id}/duplicate", json={"name": "Copy"})
+    assert response.status_code == 201
+    copy_id = response.json()["id"]
+    assert response.json()["club"] == "Gush"
+    assert club_admin_client.patch(f"/teams/{copy_id}", json={"facebook_url": "https://facebook.com/x"}).status_code == 200
+
+
+def test_team_admin_cannot_duplicate_own_team(team_admin_client: TestClient, own_team: Team) -> None:
+    assert team_admin_client.post(f"/teams/{own_team.id}/duplicate", json={"name": "Copy"}).status_code == 403
+
+
+def test_only_full_admin_duplicates_a_clubless_team(
+    client: TestClient, db_session: Session, own_team: Team, sibling_team: Team, other_team: Team
+) -> None:
+    _login_user(
+        client, db_session, "mixed", Membership(club="Gush", role="admin"), Membership(team_id=other_team.id, role="admin")
+    )
+    assert client.post(f"/teams/{other_team.id}/duplicate", json={"name": "Copy"}).status_code == 403
+
+
+def test_linked_player_can_edit_both_copies(
+    client: TestClient, db_session: Session, own_team: Team, admin_client: TestClient
+) -> None:
+    user = AdminUser(username="dana", password_hash=hash_password("password123"))
+    db_session.add(user)
+    db_session.flush()
+    db_session.add_all([Membership(user_id=user.id, team_id=own_team.id, role="member")])
+    player = Player(team_id=own_team.id, name="Dana", user_id=user.id)
+    db_session.add(player)
+    db_session.commit()
+    copy_id = admin_client.post(f"/teams/{own_team.id}/duplicate", json={"name": "Copy"}).json()["id"]
+    copied = db_session.scalar(select(Player).where(Player.team_id == copy_id))
+    assert client.post("/auth/login", json={"username": "dana", "password": "password123"}).status_code == 200
+
+    for team_id, row in ((own_team.id, player), (copy_id, copied)):
+        r = client.patch(f"/teams/{team_id}/players/{row.id}", json={"name": f"Dana {team_id}"})
+        assert r.status_code == 200, r.text
