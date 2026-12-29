@@ -63,6 +63,8 @@ def create_manual_league(payload: ManualLeagueCreate, _admin: RequireClubManager
     if season is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "season is required: no ibasketball leagues are loaded")
     _check_name_free(db, payload.name)
+    if db.scalar(select(StandingRow.id).where(StandingRow.league_name == payload.name, StandingRow.source_url.is_not(None)).limit(1)):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"כבר קיימת טבלה בשם {payload.name!r}")  # an old scraped table is not ours to adopt
     league = ManualLeague(name=payload.name, season=season)
     db.add(league)
     db.commit()

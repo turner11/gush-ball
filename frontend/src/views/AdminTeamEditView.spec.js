@@ -213,8 +213,8 @@ describe('AdminTeamEditView', () => {
       background: 'hoop-2',
       instagram_url: 'https://www.instagram.com/gushclub',
       facebook_url: TEAM.facebook_url,
-      ibasketball_league_url: TEAM.ibasketball_league_url,
     })
+    expect(patchBody).not.toHaveProperty('ibasketball_league_url')
     expect(patchBody).not.toHaveProperty('youtube_url')
   })
 
@@ -234,10 +234,10 @@ describe('AdminTeamEditView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(patchBody).toMatchObject({ ibasketball_team_url: null, ibasketball_league_url: null, manual_league_id: 5 })
+    expect(patchBody).toMatchObject({ ibasketball_league_url: null, manual_league_id: 5 })
   })
 
-  it('hides other old-season leagues, keeps the attached one, and re-sends its id on an untouched save', async () => {
+  it('hides other old-season leagues, keeps the attached one, and sends no league fields on an untouched save', async () => {
     let patchBody
     mockFetch({
       'GET /api/teams/1': () => jsonRes({ ...TEAM, ibasketball_league_url: null, manual_league_id: 4 }),
@@ -255,7 +255,9 @@ describe('AdminTeamEditView', () => {
     expect(wrapper.find('#team-manual_league_id').element.value).toBe('4')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(patchBody.manual_league_id).toBe(4)
+    expect(patchBody).not.toHaveProperty('manual_league_id')
+    expect(patchBody).not.toHaveProperty('ibasketball_team_url')
+    expect(patchBody).not.toHaveProperty('ibasketball_league_url')
   })
 
   it('disables the league select while a URL is set, and the URL inputs while a league is chosen', async () => {
@@ -270,7 +272,7 @@ describe('AdminTeamEditView', () => {
     expect(wrapper.find('#team-ibasketball_league_url').attributes('disabled')).toBeDefined()
   })
 
-  it('still re-sends the saved league id when /manual-leagues fails to load', async () => {
+  it('sends no league id on an untouched save when /manual-leagues fails to load', async () => {
     let patchBody
     mockFetch({
       'GET /api/teams/1': () => jsonRes({ ...TEAM, ibasketball_league_url: null, manual_league_id: 4 }),
@@ -285,7 +287,8 @@ describe('AdminTeamEditView', () => {
     expect(wrapper.find('#team-manual_league_id').attributes('disabled')).toBeDefined()
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(patchBody.manual_league_id).toBe(4)
+    expect(patchBody).not.toHaveProperty('manual_league_id')
+    expect(wrapper.find('#manual-league-hint').text()).not.toContain('אין ליגות ידניות')
   })
 
   it('offers custom backgrounds from teams of the same club and previews the selection', async () => {

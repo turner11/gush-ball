@@ -69,6 +69,14 @@ def test_rename_onto_existing_standings_table_is_409(admin_client: TestClient, d
     assert sorted(r.league_name for r in db_session.query(StandingRow)) == ["Busy", "Old"]
 
 
+def test_create_over_scraped_standings_is_409_but_hand_typed_rows_are_adopted(admin_client: TestClient, db_session: Session) -> None:
+    _standing(db_session, "Typed")
+    db_session.add(StandingRow(league_name="Scraped", team_name="T", rank=1, played=1, won=1, lost=0, points_for=1, points_against=0, points=2, source_url="https://ibasketball.co.il/x"))
+    db_session.commit()
+    assert admin_client.post("/manual-leagues", json={"name": "Scraped", "season": 2026}).status_code == 409
+    assert admin_client.post("/manual-leagues", json={"name": "Typed", "season": 2026}).status_code == 201
+
+
 def test_season_edit_keeps_name_even_if_ibasketball_took_it(admin_client: TestClient, db_session: Session) -> None:
     mine = admin_client.post("/manual-leagues", json={"name": "Same", "season": 2025}).json()
     _ibasketball_league(db_session, name="Same")

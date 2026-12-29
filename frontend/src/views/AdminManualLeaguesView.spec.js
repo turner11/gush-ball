@@ -106,6 +106,18 @@ describe('AdminManualLeaguesView', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'נסו שוב').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('ליגת חברים')
+    expect(wrapper.find('#league-season').element.value).toBe('2026')
+  })
+
+  it('cancel clears a stale form error', async () => {
+    mockFetch({ 'GET /api/manual-leagues': () => jsonRes(DATA), 'PATCH /api/manual-leagues/1': () => errRes(409, 'כבר קיימת ליגה') })
+    const wrapper = await mountView()
+    await wrapper.findAll('button').find((b) => b.text() === 'עריכה').trigger('click')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('form [role="alert"]').exists()).toBe(true)
+    await wrapper.findAll('button').find((b) => b.text() === 'ביטול').trigger('click')
+    expect(wrapper.find('form [role="alert"]').exists()).toBe(false)
   })
 
   it('tells an admin without a club grant, and fetches nothing', async () => {

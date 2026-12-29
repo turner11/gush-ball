@@ -31,6 +31,7 @@ async function load() {
     const data = await apiFetch('/manual-leagues')
     leagues.value = data.leagues
     currentSeason.value = data.current_season
+    if (form.value.season === '') form.value.season = currentSeason.value ?? '' // a retry prefills without touching what was typed
   } catch {
     loadError.value = 'שגיאה בטעינת הליגות'
   } finally {
@@ -40,6 +41,7 @@ async function load() {
 
 function resetForm() {
   editing.value = null
+  formError.value = null
   form.value = { name: '', season: currentSeason.value ?? '' }
 }
 
@@ -83,7 +85,6 @@ async function onDelete(league) {
 onMounted(async () => {
   if (!managesClubs.value) return
   await load()
-  resetForm()
 })
 </script>
 

@@ -80,6 +80,7 @@ const form = reactive({
 
 const manualLeagues = ref({ current_season: null, leagues: [] })
 const manualLeaguesFailed = ref(false)
+const manualLeaguesLoaded = ref(false)
 // Current-season leagues, plus the one already attached so an old league stays visible and is never silently detached.
 const leagueOptions = computed(() =>
   manualLeagues.value.leagues.filter(
@@ -110,16 +111,21 @@ async function revealHashTarget() {
   target.querySelector('.field-input')?.focus({ preventScroll: true })
 }
 
+const LEAGUE_SOURCE_KEYS = ['ibasketball_team_url', 'ibasketball_league_url', 'manual_league_id']
+
+// Only what the admin changed: a tab opened before a league swap must not undo it by re-sending the old values.
+function changedLeagueSource() {
+  return Object.fromEntries(LEAGUE_SOURCE_KEYS.map((key) => [key, form[key] || null]).filter(([key, value]) => value !== (team.value[key] ?? null)))
+}
+
 async function onSubmit() {
   submitting.value = true
   saved.value = false
   try {
     const payload = {
-      ...Object.fromEntries(Object.entries(form).filter(([, value]) => value !== '')),
+      ...Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== '' && !LEAGUE_SOURCE_KEYS.includes(key))),
       club: form.club || null, // null lets a full admin take a team out of its club
-      ibasketball_team_url: form.ibasketball_team_url || null, // '' would be dropped above and a cleared URL ignored
-      ibasketball_league_url: form.ibasketball_league_url || null,
-      manual_league_id: form.manual_league_id || null,
+      ...changedLeagueSource(), // '' would be dropped above and a cleared URL ignored
       about: form.about || null, // null clears it; '' would be dropped by the filter above
       about_en: form.about_en || null,
     }
@@ -159,6 +165,7 @@ async function loadClubOptions() {
 async function loadManualLeagues() {
   try {
     manualLeagues.value = await apiFetch('/manual-leagues')
+    manualLeaguesLoaded.value = true
   } catch {
     manualLeaguesFailed.value = true // the form keeps the saved id, so a save does not detach the team
   }
@@ -281,7 +288,7 @@ onMounted(() => Promise.all([load(), loadClubOptions(), loadManualLeagues()]))
               <p v-if="manualLeaguesFailed" class="error-text" role="alert">שגיאה בטעינת הליגות הידניות</p>
               <p id="manual-league-hint" class="mt-1 text-sm text-muted">
                 <template v-if="hasIbasketballUrl">כדי לבחור ליגה ידנית, נקו את שתי כתובות ibasketball.</template>
-                <template v-else-if="!leagueOptions.length">אין ליגות ידניות לעונה הנוכחית. מנהל מועדון או מנהל ראשי יכולים ליצור ליגה.</template>
+                <template v-else-if="manualLeaguesLoaded && !leagueOptions.length">אין ליגות ידניות לעונה הנוכחית. מנהל מועדון או מנהל ראשי יכולים ליצור ליגה.</template>
                 <template v-else>לקבוצות שאינן ב-ibasketball.</template>
               </p>
               <RouterLink v-if="managesClubs" to="/admin/leagues" class="section-link">ניהול ליגות ידניות →</RouterLink>
