@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.deps import DbSession, RequireAdmin
+from app.deps import DbSession, RequireAnyAdmin, check_standings_scope
 from app.models import Opponent, StandingRow
 
 router = APIRouter(prefix="/standings", tags=["standings"])
@@ -73,7 +73,8 @@ def _find_by_key(db: Session, league_name: str, team_name: str) -> StandingRow |
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=StandingRowOut)
-def create_standing_row(payload: StandingRowCreate, _admin_id: RequireAdmin, db: DbSession) -> StandingRow:
+def create_standing_row(payload: StandingRowCreate, admin: RequireAnyAdmin, db: DbSession) -> StandingRow:
+    check_standings_scope(db, admin, payload.league_name)
     if _find_by_key(db, payload.league_name, payload.team_name) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -114,12 +115,14 @@ def get_standing_row(row_id: int, db: DbSession) -> StandingRow:
 
 @router.patch("/{row_id}", response_model=StandingRowOut)
 def update_standing_row(
-    row_id: int, payload: StandingRowUpdate, _admin_id: RequireAdmin, db: DbSession
+    row_id: int, payload: StandingRowUpdate, admin: RequireAnyAdmin, db: DbSession
 ) -> StandingRow:
     row = _get_row_or_404(db, row_id)
     updates = payload.model_dump(exclude_unset=True)
 
     new_league_name = updates.get("league_name", row.league_name)
+    check_standings_scope(db, admin, row.league_name)
+    check_standings_scope(db, admin, new_league_name)
     new_team_name = updates.get("team_name", row.team_name)
     if (new_league_name, new_team_name) != (row.league_name, row.team_name):
         existing = _find_by_key(db, new_league_name, new_team_name)
@@ -137,7 +140,8 @@ def update_standing_row(
 
 
 @router.delete("/{row_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_standing_row(row_id: int, _admin_id: RequireAdmin, db: DbSession) -> None:
+def delete_standing_row(row_id: int, admin: RequireAnyAdmin, db: DbSession) -> None:
     row = _get_row_or_404(db, row_id)
+    check_standings_scope(db, admin, row.league_name)
     db.delete(row)
     db.commit()

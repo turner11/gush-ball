@@ -70,6 +70,7 @@ describe('AdminStandingsView', () => {
       routes: [
         { path: '/', component: { template: '<div/>' } },
         { path: '/admin', name: 'admin-home', component: { template: '<div/>' } },
+        { path: '/admin/teams', name: 'admin-teams', component: { template: '<div/>' } },
       ],
     })
   })
@@ -219,6 +220,9 @@ describe('AdminStandingsView', () => {
     mockFetch({
       'GET /api/standings': () => jsonRes(MULTI),
       'GET /api/teams/1': () => jsonRes({ id: 1, name: 'x', ibasketball_team_url: teamUrl }),
+      'GET /api/teams': () => jsonRes([{ id: 1, name: 'x', ibasketball_team_url: teamUrl }]),
+      'GET /api/manual-leagues': () => jsonRes({ current_season: 2026, leagues: [] }),
+      'GET /api/leagues': () => jsonRes([]),
     })
     return mountView()
   }
@@ -325,10 +329,100 @@ describe('AdminStandingsView', () => {
   it('team admin sees no league sync button outside their scope', async () => {
     const { useAuth } = await import('../composables/useAuth.js')
     useAuth().user.value = { username: 't', team_id: 1, team_ids: [2] }
-    mockFetch({ ...syncMocks(LEAGUE_URL), 'GET /api/teams/1': () => jsonRes({ id: 1, name: 'x' }) })
+    mockFetch({
+      ...syncMocks(LEAGUE_URL),
+      'GET /api/teams/1': () => jsonRes({ id: 1, name: 'x' }),
+      'GET /api/manual-leagues': () => jsonRes({ current_season: 2026, leagues: [] }),
+    })
     const wrapper = await mountView()
 
     expect(syncButton(wrapper)).toBeUndefined()
     expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/sync/league'))).toBe(false)
+  })
+  // A scoped admin whose team 1 (and optionally 2) is attached to manual leagues; rows/leagues/teams are overridable.
+  const MANUAL = { current_season: 2026, leagues: [{ id: 5, name: 'ליגה ידנית', season: 2026 }] }
+  async function asManualAdmin({ manual = MANUAL, rows = [], teamIds = [1], teams, leagues = [] } = {}) {
+    const { useAuth } = await import('../composables/useAuth.js')
+    useAuth().user.value = { username: 'm', team_id: teamIds.length > 1 ? null : 1, team_ids: teamIds }
+    mockFetch({
+      'GET /api/standings': () => jsonRes(rows),
+      'GET /api/teams/1': () => jsonRes({ id: 1, name: 'קבוצה ידנית', manual_league_id: 5 }),
+      'GET /api/teams': () => jsonRes(teams ?? [{ id: 1, name: 'קבוצה ידנית', manual_league_id: 5 }]),
+      'GET /api/manual-leagues': () => (manual instanceof Error ? errorRes() : jsonRes(manual)),
+      'GET /api/leagues': () => jsonRes(leagues),
+      'POST /api/standings': () => jsonRes({ ...ROWS[0], id: 9, league_name: 'ליגה ידנית' }, 201),
+      'PATCH /api/standings/7': () => jsonRes({ ...ROWS[0], id: 7, league_name: 'ליגה ידנית' }),
+    })
+    return mountView()
+  }
+  const postedBody = () => JSON.parse(global.fetch.mock.calls.find(([, o]) => o?.method === 'POST')[1].body)
+
+  it('team admin of an empty manual league can add its first row', async () => {
+    const wrapper = await asManualAdmin()
+    expect(leagueBox(wrapper).props('modelValue')).toBe('ליגה ידנית')
+    const select = wrapper.find('select#standing-league-name')
+    expect(select.element.value).toBe('ליגה ידנית')
+    expect(wrapper.text()).toContain('אין שורות טבלה עדיין. הוסיפו שורה בטופס.')
+    await wrapper.find('#standing-team-name').setValue('קבוצה ידנית')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(postedBody().league_name).toBe('ליגה ידנית')
+  })
+
+  it('scoped admin gets edit buttons only on rows of leagues they can write', async () => {
+    const wrapper = await asManualAdmin({
+      teamIds: [1, 2],
+      rows: [
+        { ...ROWS[0], id: 7, league_name: 'ליגה ידנית' },
+        { ...ROWS[0], id: 8, league_name: 'ליגה א', team_name: 'קבוצה ב' },
+      ],
+      teams: [
+        { id: 1, name: 'קבוצה ידנית', manual_league_id: 5 },
+        { id: 2, name: 'קבוצה ב', ibasketball_team_url: 'https://x.il/team/b' },
+      ],
+    })
+    await pickLeague(wrapper, '')
+    const rowsEls = wrapper.findAll('tbody tr')
+    const edits = rowsEls.map((r) => r.findAll('button').some((b) => b.text() === 'עריכה'))
+    expect(rowsEls).toHaveLength(2)
+    expect(edits.filter(Boolean)).toHaveLength(1)
+    expect(rowsEls.find((r) => r.text().includes('קבוצה ב')).findAll('button')).toHaveLength(0)
+  })
+
+  it('picker lists only current-season leagues, and editing an old-season row keeps its league', async () => {
+    const manual = { current_season: 2026, leagues: [{ id: 5, name: 'ליגה ידנית', season: 2025 }] }
+    const wrapper = await asManualAdmin({ manual, rows: [{ ...ROWS[0], id: 7, league_name: 'ליגה ידנית' }] })
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.text()).toContain('הליגה הידנית היא מעונה קודמת')
+
+    await wrapper.findAll('button').find((b) => b.text() === 'עריכה').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('select#standing-league-name').text()).toContain('ליגה ידנית (2025-26)')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const patch = global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH')
+    expect(JSON.parse(patch[1].body).league_name).toBe('ליגה ידנית')
+  })
+
+  it('a manual league whose name is also an ibasketball league is read-only and says why', async () => {
+    const wrapper = await asManualAdmin({
+      rows: [{ ...ROWS[0], id: 7, league_name: 'ליגה ידנית' }],
+      leagues: [{ ibasketball_id: 1, name: 'ליגה ידנית', url: 'https://x.il/league/1/' }],
+    })
+    expect(wrapper.text()).toContain('רק מנהל ראשי יכול לערוך את הטבלה')
+    expect(wrapper.findAll('button').some((b) => b.text() === 'עריכה')).toBe(false)
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
+
+  it('scoped admin sees an error when the manual leagues fail to load', async () => {
+    const wrapper = await asManualAdmin({ manual: new Error('x') })
+    expect(wrapper.text()).toContain('שגיאה בטעינת הטבלה, נסו שוב')
+  })
+
+  it('full admin keeps the free-text league field and does not fetch manual leagues', async () => {
+    mockFetch({ 'GET /api/standings': () => jsonRes(MULTI) })
+    const wrapper = await mountView()
+    expect(wrapper.find('input#standing-league-name').exists()).toBe(true)
+    expect(global.fetch.mock.calls.some(([u]) => String(u).includes('manual-leagues'))).toBe(false)
   })
 })
