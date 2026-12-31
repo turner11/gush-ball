@@ -7,7 +7,7 @@ from sqlalchemy import ColumnElement, Select, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AdminUser, Club, Game, Membership, Player, Team
+from app.models import AdminUser, Club, Game, League, ManualLeague, Membership, Player, Team
 from app.security import password_fingerprint
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -127,6 +127,26 @@ def can_view_team_private(db: Session, user: AdminUser | None, team_id: int) -> 
 def check_team_scope(db: Session, admin: AdminUser, team_id: int) -> None:
     if not can_write_team(db, admin, team_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed for this team")
+
+
+def check_standings_scope(db: Session, admin: AdminUser, league_name: str) -> None:
+    """Who may write a league's standings rows: a full admin always; a scoped admin only a manual league that one of
+    their teams is attached to. A name that is also a synced `League` is full-admin only, because the nightly sync
+    could write that table; renaming the manual league is the way out. Names compare exactly."""
+    if admin.is_full_admin:
+        return
+    attached = db.scalar(
+        select(Team.id)
+        .join(ManualLeague, ManualLeague.id == Team.manual_league_id)
+        .where(
+            Team.id.in_(admin_team_ids(db, admin)),
+            ManualLeague.name == league_name,
+            ~exists().where(League.name == ManualLeague.name),
+        )
+        .limit(1)
+    )
+    if attached is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Not allowed for league {league_name!r}")
 
 
 def check_admin_grant(db: Session, admin: AdminUser, team: Team, scope: Literal["team", "club"]) -> None:
