@@ -15,8 +15,10 @@ from app.deps import (
     DbSession,
     RequireAdmin,
     RequireAnyAdmin,
+    RequireTeamAdmin,
     admin_clubs,
     check_admin_grant,
+    check_club_scope,
     check_team_scope,
     get_team_or_404,
 )
@@ -255,6 +257,44 @@ def create_team(payload: TeamCreate, _admin_id: RequireAdmin, db: DbSession) -> 
     db.commit()
     db.refresh(team)
     return team
+
+
+class TeamDuplicateIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+# TeamUpdate is exactly the admin-editable profile, so the copy never inherits scrape bookkeeping.
+_NOT_DUPLICATED = {"name", "name_en", "ibasketball_team_url", "ibasketball_league_url", "manual_league_id"}
+_COPIED_PROFILE = TeamUpdate.model_fields.keys() - _NOT_DUPLICATED
+
+
+@router.post("/{team_id}/duplicate", status_code=status.HTTP_201_CREATED, response_model=TeamOut)
+def duplicate_team(
+    team_id: int, payload: TeamDuplicateIn, _admin_id: RequireTeamAdmin, admin: RequireAnyAdmin, db: DbSession
+) -> Team:
+    """An unlinked copy (#760): profile, live roster and the team's own memberships; no games, content or scraper links.
+    `name_en` gets a number appended because the public URL is built from it and must differ from the source's."""
+    source = get_team_or_404(db, team_id)
+    check_club_scope(db, admin, source.club)
+    if db.scalar(select(Team.id).where(Team.name == payload.name)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "כבר קיימת קבוצה בשם הזה")
+    data = {field: getattr(source, field) for field in _COPIED_PROFILE} | {"name": payload.name}
+    if source.name_en:
+        taken = set(db.scalars(select(Team.name_en).where(Team.name_en.is_not(None))))
+        number = 2
+        while f"{source.name_en[:115]} {number}" in taken:
+            number += 1
+        data["name_en"] = f"{source.name_en[:115]} {number}"
+    copy = new_team(db, data)
+    copy.players = [player.duplicate() for player in source.players if player.deleted_at is None]
+    db.flush()  # the new id, for the memberships
+    db.add_all(
+        Membership(user_id=m.user_id, team_id=copy.id, role=m.role)
+        for m in db.scalars(select(Membership).where(Membership.team_id == source.id))
+    )
+    db.commit()
+    db.refresh(copy)
+    return copy
 
 
 @router.get("", response_model=list[TeamOut])

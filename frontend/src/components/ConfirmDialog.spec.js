@@ -78,4 +78,17 @@ describe('ConfirmDialog', () => {
 
     expect(wrapper.emitted('confirm')).toHaveLength(1)
   })
+
+  it('renders slot content and a custom title, and confirmDisabled disables the confirm button', async () => {
+    mount(ConfirmDialog, {
+      props: { open: true, message: 'm', title: 'כותרת', confirmDisabled: true },
+      slots: { default: '<input id="slot-field" />' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    expect(body().text()).toContain('כותרת')
+    expect(body().find('#slot-field').exists()).toBe(true)
+    expect(body().findAll('button').find((b) => b.text() === 'אישור').attributes('disabled')).toBeDefined()
+  })
 })

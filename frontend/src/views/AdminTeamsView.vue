@@ -1,16 +1,19 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import FilterCombobox from '../components/FilterCombobox.vue'
 import SearchInput from '../components/SearchInput.vue'
-import { fullAdmin, managesClubs, ownTeams } from '../composables/useAuth'
+import { clubAdmin, fullAdmin, managesClubs, ownTeams, useAuth } from '../composables/useAuth'
 import { useLeagueFilter } from '../composables/useLeagueFilter'
 import { teamSlug } from '../composables/useSelectedTeam'
 import { useTeams } from '../composables/useTeams'
 import { matchesQuery } from '../lib/search'
 
-const { error, list, create, delete: destroy } = useTeams()
+const { error, list, create, duplicate, delete: destroy } = useTeams()
+const router = useRouter()
+const { checkSession } = useAuth()
 
 const teams = ref([])
 const name = ref('')
@@ -71,6 +74,38 @@ async function onDeleteConfirmed() {
   teams.value = teams.value.filter((team) => team.id !== teamId)
 }
 
+const canDuplicate = (team) => fullAdmin.value || clubAdmin(team.club)
+const duplicating = ref(null) // the team being copied while the dialog is open
+const copyName = ref('')
+const copyError = ref(null)
+const copying = ref(false)
+
+function openDuplicate(team) {
+  copyName.value = ''
+  copyError.value = null
+  duplicating.value = team
+}
+
+function onDuplicateOpenChange(open) {
+  if (!open && !copying.value) duplicating.value = null // closing mid-request is ignored
+}
+
+async function onDuplicate() {
+  if (copying.value || !copyName.value.trim()) return
+  copying.value = true
+  copyError.value = null
+  try {
+    const copy = await duplicate(duplicating.value.id, copyName.value)
+    await checkSession() // a club admin's team_ids come from /auth/me
+    duplicating.value = null
+    router.push({ name: 'admin-team-edit', params: { id: copy.id } })
+  } catch (err) {
+    copyError.value = err.status === 409 ? err.message : 'שגיאה בשכפול הקבוצה, נסו שוב'
+  } finally {
+    copying.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -109,8 +144,11 @@ onMounted(load)
             </RouterLink>
             <RouterLink :to="'/' + teamSlug(team)" class="text-sm text-muted" dir="ltr">/{{ teamSlug(team) }}</RouterLink>
             <span v-if="team.league_url_suggestion" class="badge-loss">ליגה חדשה זוהתה</span>
-            <RouterLink :to="{ name: 'admin-team-edit', params: { id: team.id } }" class="btn-ghost ms-auto">עריכה</RouterLink>
-            <button v-if="fullAdmin" type="button" class="btn-danger-ghost" @click="confirmDelete(team.id)">מחיקה</button>
+            <span class="ms-auto inline-flex gap-1">
+              <RouterLink :to="{ name: 'admin-team-edit', params: { id: team.id } }" class="btn-ghost">עריכה</RouterLink>
+              <button v-if="canDuplicate(team)" type="button" class="btn-ghost" :aria-label="`שכפול ${team.name}`" @click="openDuplicate(team)">שכפול</button>
+              <button v-if="fullAdmin" type="button" class="btn-danger-ghost" @click="confirmDelete(team.id)">מחיקה</button>
+            </span>
           </li>
         </ul>
         <div v-else-if="teams.length" class="empty-state" aria-live="polite">
@@ -149,5 +187,22 @@ onMounted(load)
       @update:open="(value) => !value && (pendingDeleteId = null)"
       @confirm="onDeleteConfirmed"
     />
+
+    <ConfirmDialog
+      title="שכפול קבוצה"
+      :confirm-label="copying ? 'משכפל…' : 'שכפול'"
+      :danger="false"
+      :confirm-disabled="copying || !copyName.trim()"
+      :open="duplicating !== null"
+      :message="`ייווצר עותק של &quot;${duplicating?.name ?? ''}&quot; עם הפרופיל, השחקנים וההרשאות. משחקים ותוכן לא יועתקו, והעותק לא יקושר ל-ibasketball.`"
+      @update:open="onDuplicateOpenChange"
+      @confirm="onDuplicate"
+    >
+      <form @submit.prevent="onDuplicate">
+        <label for="duplicate-team-name" class="field-label">שם הקבוצה החדשה</label>
+        <input id="duplicate-team-name" v-model="copyName" type="text" required maxlength="120" class="field-input" />
+        <p v-if="copyError" class="error-text mt-2" role="alert">{{ copyError }}</p>
+      </form>
+    </ConfirmDialog>
   </section>
 </template>

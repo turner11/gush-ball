@@ -22,6 +22,7 @@ export function useTeams() {
   const startClubPreview = (clubUrl) =>
     apiFetch('/teams/club-preview', { method: 'POST', body: { club_url: clubUrl } })
   const clubPreviewStatus = () => apiFetch('/teams/club-preview/status')
+  const duplicate = (id, name) => apiFetch(`/teams/${id}/duplicate`, { method: 'POST', body: { name } })
 
   const update = (id, payload) =>
     tryApiFetch(error, 'שגיאה בעדכון הקבוצה, נסו שוב', `/teams/${id}`, {
@@ -32,5 +33,5 @@ export function useTeams() {
   const destroy = (id) =>
     tryApiFetch(error, 'שגיאה במחיקת הקבוצה, נסו שוב', `/teams/${id}`, { method: 'DELETE' })
 
-  return { error, get, list, create, startClubPreview, clubPreviewStatus, update, delete: destroy }
+  return { error, get, list, create, startClubPreview, clubPreviewStatus, duplicate, update, delete: destroy }
 }

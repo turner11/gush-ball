@@ -1,11 +1,23 @@
+from datetime import UTC, date, datetime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import scrape_club
-from app.models import Club, ManualLeague, Team
+from app.models import (
+    AdminUser,
+    Club,
+    ManualLeague,
+    Membership,
+    Player,
+    PlayerImage,
+    PlayerVideo,
+    Team,
+)
 from app.routers import teams as teams_router
 
 
@@ -382,3 +394,169 @@ def test_db_check_rejects_linked_team_with_manual_league(db_session: Session) ->
     db_session.add(Team(name="X", slug="x", ibasketball_league_url=_LEAGUE_URL, manual_league_id=league_id))
     with pytest.raises(IntegrityError):
         db_session.commit()
+
+
+def _duplicate(client: TestClient, team_id: int, name: str = "Copy") -> "httpx.Response":
+    return client.post(f"/teams/{team_id}/duplicate", json={"name": name})
+
+
+def test_duplicate_team_copies_profile_and_unlinks(admin_client: TestClient, db_session: Session) -> None:
+    profile = {
+        "club": "Gush",
+        "primary_color": "#112233",
+        "secondary_color": "#445566",
+        "logo_url": "https://x.test/logo.png",
+        "background": "hoop-2",
+        "home_court_address": "Alon Shvut",
+        "about": "About",
+        "about_en": "About en",
+        "facebook_url": "https://facebook.com/a",
+        "instagram_url": "https://instagram.com/a",
+        "youtube_url": "https://youtube.com/a",
+        "tiktok_url": "https://tiktok.com/a",
+        "twitter_url": "https://x.com/a",
+        "wikipedia_url": "https://he.wikipedia.org/wiki/A",
+    }
+    source = _create_team(
+        admin_client,
+        "Team A",
+        name_en="Team A",
+        ibasketball_team_url="https://ibasketball.co.il/team/a/",
+        ibasketball_league_url="https://ibasketball.co.il/league/a/",
+        **profile,
+    )
+    row = db_session.get(Team, source["id"])
+    row.league_url_overridden = True
+    row.league_url_suggestion = "https://ibasketball.co.il/league/b/"
+    row.sync_error = "boom"
+    db_session.commit()
+
+    response = _duplicate(admin_client, source["id"], "  Copy  ")
+
+    assert response.status_code == 201, response.text
+    copy = db_session.get(Team, response.json()["id"])
+    assert copy.id != source["id"]
+    assert (copy.name, copy.slug, copy.name_en) == ("Copy", "copy", "Team A 2")
+    for field, value in profile.items():
+        assert getattr(copy, field) == value, field
+    assert copy.ibasketball_team_url is None
+    assert copy.ibasketball_league_url is None
+    assert copy.manual_league_id is None
+    assert copy.league_url_overridden is False
+    assert copy.league_url_suggestion is None
+    assert copy.sync_error is None
+    db_session.refresh(row)
+    assert (row.name, row.ibasketball_team_url, row.sync_error) == ("Team A", "https://ibasketball.co.il/team/a/", "boom")
+
+
+def test_duplicate_team_without_name_en_stays_null(admin_client: TestClient, db_session: Session) -> None:
+    source = _create_team(admin_client, "Team A")
+    copy = db_session.get(Team, _duplicate(admin_client, source["id"]).json()["id"])
+    assert copy.name_en is None
+
+
+def test_duplicate_team_drops_manual_league(admin_client: TestClient, db_session: Session) -> None:
+    league = ManualLeague(name="Friendly", season=2026)
+    db_session.add(league)
+    db_session.commit()
+    source = _create_team(admin_client, "Team A", manual_league_id=league.id)
+    copy = db_session.get(Team, _duplicate(admin_client, source["id"]).json()["id"])
+    assert copy.manual_league_id is None
+
+
+def test_duplicate_team_copies_live_roster_with_photos(admin_client: TestClient, db_session: Session) -> None:
+    source = _create_team(admin_client, "Team A")
+    user = AdminUser(username="dana", password_hash="x")
+    db_session.add(user)
+    db_session.flush()
+    linked = Player(
+        team_id=source["id"], name="Dana", name_en="Dana E", jersey_number=7, user_id=user.id,
+        birth_date=date(2000, 1, 2), source_url="https://ibasketball.co.il/player/1/", birth_date_checked=True,
+    )  # fmt: skip
+    coach = Player(team_id=source["id"], name="Coach", is_coach=True)
+    removed = Player(team_id=source["id"], name="Gone", deleted_at=datetime(2026, 1, 1))
+    db_session.add_all([linked, coach, removed])
+    db_session.flush()
+    db_session.add_all(
+        [
+            PlayerImage(player_id=linked.id, url="https://x.test/1.png", focus_x=1.0, focus_y=2.0, zoom=1.5, avatar_url="https://x.test/a1.png"),
+            PlayerImage(player_id=linked.id, url="https://x.test/2.png"),
+            PlayerVideo(player_id=linked.id, title="V", url="https://youtu.be/x"),
+        ]
+    )
+    db_session.commit()
+
+    copy_id = _duplicate(admin_client, source["id"]).json()["id"]
+
+    players = db_session.scalars(select(Player).where(Player.team_id == copy_id).order_by(Player.id)).all()
+    assert [p.name for p in players] == ["Dana", "Coach"]
+    dana, copied_coach = players
+    assert (dana.name_en, dana.jersey_number, dana.user_id, dana.birth_date) == ("Dana E", 7, user.id, date(2000, 1, 2))
+    assert (dana.source_url, dana.birth_date_checked, dana.videos) == (None, False, [])
+    assert copied_coach.is_coach is True
+    assert [(i.url, i.focus_x, i.focus_y, i.zoom, i.avatar_url) for i in dana.images] == [
+        ("https://x.test/1.png", 1.0, 2.0, 1.5, "https://x.test/a1.png"),
+        ("https://x.test/2.png", None, None, None, None),
+    ]
+    assert len(db_session.get(Player, linked.id).images) == 2
+
+
+def test_duplicate_team_copies_team_memberships_only(admin_client: TestClient, db_session: Session) -> None:
+    source = _create_team(admin_client, "Team A", club="Gush")
+    users = [AdminUser(username=f"u{i}", password_hash="x") for i in range(4)]
+    db_session.add_all(users)
+    db_session.flush()
+    admin_user, member, pending, club_user = users
+    db_session.add_all(
+        [
+            Membership(user_id=admin_user.id, team_id=source["id"], role="admin"),
+            Membership(user_id=member.id, team_id=source["id"], role="member"),
+            Membership(user_id=pending.id, team_id=source["id"], role="pending"),
+            Membership(user_id=club_user.id, club="Gush", role="admin"),
+        ]
+    )
+    db_session.commit()
+
+    copy_id = _duplicate(admin_client, source["id"]).json()["id"]
+
+    rows = db_session.scalars(select(Membership).where(Membership.team_id == copy_id)).all()
+    assert sorted((m.user_id, m.role, m.club) for m in rows) == [
+        (admin_user.id, "admin", None),
+        (member.id, "member", None),
+        (pending.id, "pending", None),
+    ]
+    assert db_session.scalar(select(func.count()).select_from(Membership).where(Membership.club == "Gush")) == 1
+    assert db_session.scalar(select(func.count()).select_from(Membership).where(Membership.team_id == source["id"])) == 3
+
+
+def test_duplicate_team_copies_no_games_or_content(admin_client: TestClient, db_session: Session) -> None:
+    source = _create_team(admin_client, "Team A")
+    tid = source["id"]
+    when = datetime(2026, 1, 1, 18, tzinfo=UTC).isoformat()
+    game = admin_client.post(f"/teams/{tid}/games", json={"opponent_name": "Opp", "scheduled_at": when, "is_home": True})
+    assert game.status_code == 201
+    assert admin_client.post(f"/teams/{tid}/posts", json={"title": "Hi", "body": "Body"}).status_code == 201
+
+    copy = db_session.get(Team, _duplicate(admin_client, tid).json()["id"])
+
+    assert (copy.games, copy.posts) == ([], [])
+
+
+@pytest.mark.parametrize("name", ["Team A", "Other", "  Other  "])
+def test_duplicate_team_name_taken_is_409(admin_client: TestClient, db_session: Session, name: str) -> None:
+    source = _create_team(admin_client, "Team A")
+    _create_team(admin_client, "Other")
+
+    response = _duplicate(admin_client, source["id"], name)
+
+    assert response.status_code == 409
+    assert db_session.scalar(select(func.count()).select_from(Team)) == 2
+
+
+def test_duplicate_team_blank_name_is_422(admin_client: TestClient) -> None:
+    source = _create_team(admin_client, "Team A")
+    assert _duplicate(admin_client, source["id"], "   ").status_code == 422
+
+
+def test_duplicate_unknown_team_is_404(admin_client: TestClient) -> None:
+    assert _duplicate(admin_client, 999).status_code == 404
