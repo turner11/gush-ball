@@ -41,6 +41,15 @@ const CONTENT_HANDLERS = Object.fromEntries(
   ['links', 'videos', 'images', 'posts', 'plays', 'players', 'admins'].map((r) => [`GET /api/teams/1/${r}`, () => jsonRes([])]),
 )
 
+const LEAGUES = {
+  current_season: 2026,
+  leagues: [
+    { id: 5, name: 'ליגת חברים', season: 2026 },
+    { id: 4, name: 'ליגה ישנה', season: 2025 },
+  ],
+}
+CONTENT_HANDLERS['GET /api/manual-leagues'] = () => jsonRes(LEAGUES)
+
 describe('AdminTeamEditView', () => {
   let router
 
@@ -204,9 +213,108 @@ describe('AdminTeamEditView', () => {
       background: 'hoop-2',
       instagram_url: 'https://www.instagram.com/gushclub',
       facebook_url: TEAM.facebook_url,
-      ibasketball_league_url: TEAM.ibasketball_league_url,
     })
+    expect(patchBody).not.toHaveProperty('ibasketball_league_url')
     expect(patchBody).not.toHaveProperty('youtube_url')
+  })
+
+  it('clearing both URLs and choosing a league sends nulls plus the id', async () => {
+    let patchBody
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes(TEAM),
+      'PATCH /api/teams/1': (options) => {
+        patchBody = JSON.parse(options.body)
+        return jsonRes({ ...TEAM, ...patchBody })
+      },
+      ...CONTENT_HANDLERS,
+    })
+    const wrapper = await mountView()
+    await wrapper.find('#team-ibasketball_league_url').setValue('')
+    await wrapper.find('#team-manual_league_id').setValue(5)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(patchBody).toMatchObject({ ibasketball_league_url: null, manual_league_id: 5 })
+  })
+
+  it('hides other old-season leagues, keeps the attached one, and sends no league fields on an untouched save', async () => {
+    let patchBody
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes({ ...TEAM, ibasketball_league_url: null, manual_league_id: 4 }),
+      'PATCH /api/teams/1': (options) => {
+        patchBody = JSON.parse(options.body)
+        return jsonRes(TEAM)
+      },
+      ...CONTENT_HANDLERS,
+      'GET /api/manual-leagues': () => jsonRes({ current_season: 2026, leagues: [...LEAGUES.leagues, { id: 3, name: 'ישנה אחרת', season: 2024 }] }),
+    })
+    const wrapper = await mountView()
+    const options = wrapper.findAll('#team-manual_league_id option').map((o) => o.text())
+
+    expect(options).toEqual(['ללא', 'ליגת חברים', 'ליגה ישנה (2025-26)'])
+    expect(wrapper.find('#team-manual_league_id').element.value).toBe('4')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(patchBody).not.toHaveProperty('manual_league_id')
+    expect(patchBody).not.toHaveProperty('ibasketball_team_url')
+    expect(patchBody).not.toHaveProperty('ibasketball_league_url')
+  })
+
+  it('a stale tab saved twice never undoes a league swap made elsewhere', async () => {
+    const swapped = { ...TEAM, ibasketball_league_url: null, manual_league_id: 5 }
+    const bodies = []
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes(TEAM), // loaded before the swap
+      'PATCH /api/teams/1': (options) => {
+        bodies.push(JSON.parse(options.body))
+        return jsonRes(swapped)
+      },
+      ...CONTENT_HANDLERS,
+    })
+    const wrapper = await mountView()
+    for (let save = 0; save < 2; save++) {
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+
+    expect(bodies).toHaveLength(2)
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty('manual_league_id')
+      expect(body).not.toHaveProperty('ibasketball_league_url')
+    }
+    expect(wrapper.find('#team-manual_league_id').element.value).toBe('5')
+    expect(wrapper.text()).toContain('נשמר')
+  })
+
+  it('disables the league select while a URL is set, and the URL inputs while a league is chosen', async () => {
+    mockFetch({ 'GET /api/teams/1': () => jsonRes(TEAM), ...CONTENT_HANDLERS })
+    const wrapper = await mountView()
+    expect(wrapper.find('#team-manual_league_id').attributes('disabled')).toBeDefined()
+
+    await wrapper.find('#team-ibasketball_league_url').setValue('')
+    expect(wrapper.find('#team-manual_league_id').attributes('disabled')).toBeUndefined()
+    await wrapper.find('#team-manual_league_id').setValue(5)
+    expect(wrapper.find('#team-ibasketball_team_url').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('#team-ibasketball_league_url').attributes('disabled')).toBeDefined()
+  })
+
+  it('sends no league id on an untouched save when /manual-leagues fails to load', async () => {
+    let patchBody
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes({ ...TEAM, ibasketball_league_url: null, manual_league_id: 4 }),
+      'PATCH /api/teams/1': (options) => {
+        patchBody = JSON.parse(options.body)
+        return jsonRes(TEAM)
+      },
+      ...CONTENT_HANDLERS,
+      'GET /api/manual-leagues': () => ({ ok: false, status: 500, json: async () => ({}) }),
+    })
+    const wrapper = await mountView()
+    expect(wrapper.find('#team-manual_league_id').attributes('disabled')).toBeDefined()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(patchBody).not.toHaveProperty('manual_league_id')
+    expect(wrapper.find('#manual-league-hint').text()).not.toContain('אין ליגות ידניות')
   })
 
   it('offers custom backgrounds from teams of the same club and previews the selection', async () => {

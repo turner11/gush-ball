@@ -274,6 +274,16 @@ def require_team_briefing_editor(team_id: int, user: RequireUser, db: DbSession)
 RequireTeamBriefingEditor = Annotated[int, Depends(require_team_briefing_editor)]
 
 
+def require_club_manager(admin: RequireAnyAdmin, db: DbSession) -> AdminUser:
+    """Full admin, or an admin of at least one club."""
+    if not (admin.is_full_admin or admin_clubs(db, admin)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Club admin required")
+    return admin
+
+
+RequireClubManager = Annotated[AdminUser, Depends(require_club_manager)]
+
+
 def require_club_admin(club_id: int, admin: RequireAnyAdmin, db: DbSession) -> int:
     """Full admin, or an admin of the club `club_id` (taken from the route's path param)."""
     check_club_scope(db, admin, get_club_or_404(db, club_id).name)

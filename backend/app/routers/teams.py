@@ -20,7 +20,7 @@ from app.deps import (
     check_team_scope,
     get_team_or_404,
 )
-from app.models import AdminUser, Membership, Team, get_or_create_club
+from app.models import AdminUser, ManualLeague, Membership, Team, get_or_create_club
 from app.security import Email, Username, hash_password
 
 router = APIRouter(prefix="/teams", tags=["teams"])
@@ -88,6 +88,7 @@ class TeamUpdate(BaseModel):
     wikipedia_url: WikipediaUrl | None = None
     ibasketball_team_url: IbasketballUrl | None = None
     ibasketball_league_url: IbasketballUrl | None = None
+    manual_league_id: int | None = None
 
 
 class TeamCreate(TeamUpdate):
@@ -118,6 +119,7 @@ class TeamOut(BaseModel):
     ibasketball_team_url: str | None
     ibasketball_league_url: str | None
     league_url_suggestion: str | None
+    manual_league_id: int | None
 
 
 class ClubPreviewIn(BaseModel):
@@ -227,8 +229,19 @@ async def club_preview_status(_admin_id: RequireAdmin) -> ClubPreviewStatusOut:
     return ClubPreviewStatusOut(running=_preview_running, **(_preview_last or {}))
 
 
+def _check_league_source(db: Session, manual_league_id: int | None, team_url: str | None, league_url: str | None) -> None:
+    """A team has one league source: a manual league, or ibasketball (the DB CHECK says the same)."""
+    if manual_league_id is None:
+        return
+    if team_url or league_url:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A manual league and ibasketball URLs exclude each other")
+    if db.get(ManualLeague, manual_league_id) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Manual league {manual_league_id} not found")
+
+
 def new_team(db: Session, data: dict) -> Team:
     """The one creation path: club import (POST /teams) and an approved team request. Adds, never commits."""
+    _check_league_source(db, data.get("manual_league_id"), data.get("ibasketball_team_url"), data.get("ibasketball_league_url"))
     if data.get("club"):
         get_or_create_club(db, data["club"])  # teams.club is an FK to clubs.name
     team = Team(**data, slug=_unique_slug(db, _slugify(data["name"])))
@@ -282,11 +295,18 @@ def get_team(team_id: int, db: DbSession) -> Team:
 def update_team(team_id: int, payload: TeamUpdate, admin: RequireAnyAdmin, db: DbSession) -> Team:
     check_team_scope(db, admin, team_id)
     team = get_team_or_404(db, team_id)
+    # FOR NO KEY UPDATE: serialises two PATCHes (or a PATCH and the sync) so the guard below sees current values
+    # and the CHECK can't surface as a 500. Not FOR UPDATE, which would block on the sync's key-share lock.
+    db.refresh(team, with_for_update={"key_share": True})
     updates = _stringify_urls(payload.model_dump(exclude_unset=True))
     if "club" in updates and updates["club"] != team.club and not admin.is_full_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a full admin can change a team's club")
     if updates.get("background") is None:
         updates.pop("background", None)  # column is NOT NULL
+    merged = {f: updates.get(f, getattr(team, f)) for f in ("manual_league_id", "ibasketball_team_url", "ibasketball_league_url")}
+    _check_league_source(db, merged["manual_league_id"], merged["ibasketball_team_url"], merged["ibasketball_league_url"])
+    if merged["manual_league_id"] is not None:
+        team.league_url_suggestion = None  # a manual-league team cannot take a suggested ibasketball league
     if updates.get("club"):
         get_or_create_club(db, updates["club"])  # teams.club is an FK to clubs.name
     league_url = updates.get("ibasketball_league_url", team.ibasketball_league_url)

@@ -12,8 +12,9 @@ from app.models.content import (
 from app.models.favorite_team import FavoriteTeam
 from app.models.game import Game, GameStatus
 from app.models.game_scorer import GameScorer
-from app.models.league import League
+from app.models.league import League, current_season
 from app.models.lineup_snapshot import LineupSnapshot
+from app.models.manual_league import ManualLeague
 from app.models.membership import Membership
 from app.models.opponent import Opponent, get_or_create_opponent
 from app.models.player import Player, PlayerImage, PlayerVideo
@@ -36,6 +37,7 @@ __all__ = [
     "GameStatus",
     "League",
     "LineupSnapshot",
+    "ManualLeague",
     "Membership",
     "Opponent",
     "Player",
@@ -51,6 +53,7 @@ __all__ = [
     "TeamRequest",
     "TeamVideo",
     "VideoClip",
+    "current_season",
     "get_or_create_club",
     "get_or_create_opponent",
 ]

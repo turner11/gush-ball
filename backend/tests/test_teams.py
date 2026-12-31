@@ -1,10 +1,11 @@
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import scrape_club
-from app.models import Club, Team
+from app.models import Club, ManualLeague, Team
 from app.routers import teams as teams_router
 
 
@@ -308,3 +309,76 @@ def test_patch_accepting_league_suggestion_clears_override(admin_client: TestCli
     team = db_session.get(Team, team_id)
     assert (team.league_url_overridden, team.league_url_suggestion) == (False, None)
     assert admin_client.get(f"/teams/{team_id}").json()["league_url_suggestion"] is None
+
+
+def _manual_league(db_session: Session) -> int:
+    league = ManualLeague(name="Friends", season=2026)
+    db_session.add(league)
+    db_session.commit()
+    return league.id
+
+
+_TEAM_URL = "https://ibasketball.co.il/team/1-x/"
+_LEAGUE_URL = "https://ibasketball.co.il/league/a/"
+
+
+@pytest.mark.parametrize("field", ["ibasketball_team_url", "ibasketball_league_url"])
+@pytest.mark.parametrize("how", ["create", "attach_to_linked", "add_url_to_attached"])
+def test_manual_league_excludes_ibasketball_urls(
+    admin_client: TestClient, db_session: Session, field: str, how: str
+) -> None:
+    league_id = _manual_league(db_session)
+    url = _TEAM_URL if field == "ibasketball_team_url" else _LEAGUE_URL
+    if how == "create":
+        assert admin_client.post("/teams", json={"name": "N", field: url, "manual_league_id": league_id}).status_code == 422
+        assert db_session.query(Team).count() == 0
+        return
+    if how == "attach_to_linked":
+        team = _create_team(admin_client, "N", **{field: url})
+        response = admin_client.patch(f"/teams/{team['id']}", json={"manual_league_id": league_id})
+    else:
+        team = _create_team(admin_client, "N", manual_league_id=league_id)
+        response = admin_client.patch(f"/teams/{team['id']}", json={field: url})
+    assert response.status_code == 422
+    assert admin_client.get(f"/teams/{team['id']}").json() == team
+
+
+def test_patch_swaps_urls_for_manual_league_in_one_request(admin_client: TestClient, db_session: Session) -> None:
+    league_id = _manual_league(db_session)
+    team = _create_team(admin_client, "N", ibasketball_team_url=_TEAM_URL, ibasketball_league_url=_LEAGUE_URL)
+    row = db_session.get(Team, team["id"])
+    row.league_url_suggestion = "https://ibasketball.co.il/league/b/"
+    db_session.commit()
+    response = admin_client.patch(
+        f"/teams/{team['id']}",
+        json={"ibasketball_team_url": None, "ibasketball_league_url": None, "manual_league_id": league_id},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["manual_league_id"] == league_id
+    assert body["ibasketball_team_url"] is None
+    assert body["league_url_suggestion"] is None
+
+
+def test_team_admin_attaches_and_detaches_manual_league(
+    team_admin_client: TestClient, db_session: Session, own_team: Team
+) -> None:
+    league_id = _manual_league(db_session)
+    on = team_admin_client.patch(f"/teams/{own_team.id}", json={"manual_league_id": league_id})
+    assert on.status_code == 200
+    assert on.json()["manual_league_id"] == league_id
+    off = team_admin_client.patch(f"/teams/{own_team.id}", json={"manual_league_id": None})
+    assert off.json()["manual_league_id"] is None
+
+
+def test_unknown_manual_league_is_422(admin_client: TestClient) -> None:
+    response = admin_client.post("/teams", json={"name": "N", "manual_league_id": 999})
+    assert response.status_code == 422
+    assert "999" in response.text
+
+
+def test_db_check_rejects_linked_team_with_manual_league(db_session: Session) -> None:
+    league_id = _manual_league(db_session)
+    db_session.add(Team(name="X", slug="x", ibasketball_league_url=_LEAGUE_URL, manual_league_id=league_id))
+    with pytest.raises(IntegrityError):
+        db_session.commit()

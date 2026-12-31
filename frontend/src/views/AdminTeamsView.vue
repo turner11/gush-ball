@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import FilterCombobox from '../components/FilterCombobox.vue'
 import SearchInput from '../components/SearchInput.vue'
-import { fullAdmin, ownTeams } from '../composables/useAuth'
+import { fullAdmin, managesClubs, ownTeams } from '../composables/useAuth'
 import { useLeagueFilter } from '../composables/useLeagueFilter'
 import { teamSlug } from '../composables/useSelectedTeam'
 import { useTeams } from '../composables/useTeams'
@@ -78,9 +78,10 @@ onMounted(load)
   <section class="space-y-6">
     <div class="page-header">
       <h1 class="page-title">ניהול קבוצות</h1>
-      <div v-if="fullAdmin" class="flex flex-wrap gap-2">
-        <RouterLink :to="{ name: 'admin-teams-batch-edit' }" class="btn-secondary">עריכה מרובה</RouterLink>
-        <RouterLink :to="{ name: 'admin-teams-import' }" class="btn-secondary">ייבוא קבוצות מאגודה</RouterLink>
+      <div v-if="managesClubs" class="flex flex-wrap gap-2">
+        <RouterLink v-if="fullAdmin" :to="{ name: 'admin-teams-batch-edit' }" class="btn-secondary">עריכה מרובה</RouterLink>
+        <RouterLink v-if="fullAdmin" :to="{ name: 'admin-teams-import' }" class="btn-secondary">ייבוא קבוצות מאגודה</RouterLink>
+        <RouterLink to="/admin/leagues" class="btn-secondary">ליגות ידניות</RouterLink>
       </div>
     </div>
 

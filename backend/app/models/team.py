@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, false
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -18,6 +18,13 @@ class Team(Base):
     """One of the club's own teams. Opponents are a separate, thinner model."""
 
     __tablename__ = "teams"
+    # A team has one league source: a manual league, or ibasketball. Mirrors the API guard in routers/teams.py.
+    __table_args__ = (
+        CheckConstraint(
+            "manual_league_id IS NULL OR (ibasketball_team_url IS NULL AND ibasketball_league_url IS NULL)",
+            name="ck_teams_manual_league_unlinked",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -52,6 +59,9 @@ class Team(Base):
     # have set waits in league_url_suggestion (#352).
     league_url_overridden: Mapped[bool] = mapped_column(default=False, server_default=false())
     league_url_suggestion: Mapped[str | None] = mapped_column(String(500), default=None)
+
+    # No ondelete: deleting a league that still has teams is refused (409) by the API.
+    manual_league_id: Mapped[int | None] = mapped_column(ForeignKey("manual_leagues.id"), default=None)
 
     # ponytail: latest scrape failure per team, kept until an admin dismisses it (#403); no history table.
     sync_error: Mapped[str | None] = mapped_column(Text, default=None)

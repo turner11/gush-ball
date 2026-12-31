@@ -17,6 +17,7 @@ from app.routers import (
     health,
     leagues,
     lineups,
+    manual_leagues,
     memberships,
     players,
     practices,
@@ -60,6 +61,7 @@ app.include_router(games.router)
 app.include_router(games.club_router)
 app.include_router(leagues.router)
 app.include_router(lineups.router)
+app.include_router(manual_leagues.router)
 app.include_router(memberships.router)
 app.include_router(players.router)
 app.include_router(practices.router)
