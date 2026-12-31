@@ -111,29 +111,22 @@ async function revealHashTarget() {
   target.querySelector('.field-input')?.focus({ preventScroll: true })
 }
 
-const LEAGUE_SOURCE_KEYS = ['ibasketball_team_url', 'ibasketball_league_url', 'manual_league_id']
-
-// Only what the admin changed: a tab opened before a league swap must not undo it by re-sending the old values.
-function changedLeagueSource() {
-  return Object.fromEntries(LEAGUE_SOURCE_KEYS.map((key) => [key, form[key] || null]).filter(([key, value]) => value !== (team.value[key] ?? null)))
+// Only what the admin changed, '' as null (null clears a field). A tab opened before a sync or another admin's edit
+// must not undo it by re-sending old values.
+function changedFields() {
+  return Object.fromEntries(Object.keys(form).map((key) => [key, form[key] || null]).filter(([key, value]) => value !== (team.value[key] ?? null)))
 }
 
 async function onSubmit() {
   submitting.value = true
   saved.value = false
   try {
-    const payload = {
-      ...Object.fromEntries(Object.entries(form).filter(([key, value]) => value !== '' && !LEAGUE_SOURCE_KEYS.includes(key))),
-      club: form.club || null, // null lets a full admin take a team out of its club
-      ...changedLeagueSource(), // '' would be dropped above and a cleared URL ignored
-      about: form.about || null, // null clears it; '' would be dropped by the filter above
-      about_en: form.about_en || null,
-    }
-    const updated = await update(teamId, payload)
+    const sent = { ...form }
+    const updated = await update(teamId, changedFields())
     if (updated && !error.value) {
       team.value = updated
-      // Follow the server, or a league swapped elsewhere looks like an edit on the next save and gets undone.
-      for (const key of LEAGUE_SOURCE_KEYS) form[key] = updated[key] ?? ''
+      // Follow the server, or a stale value looks like an edit on the next save. Keep text typed during the request.
+      for (const key of Object.keys(form)) if (form[key] === sent[key]) form[key] = updated[key] ?? ''
       await nextTick() // watch(form) clears `saved`
       saved.value = true
     }
