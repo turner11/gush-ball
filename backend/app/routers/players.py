@@ -389,16 +389,9 @@ def set_main_player_image(player_id: int, image_id: int, db: DbSession, user: Re
         db.delete(row)
     db.flush()
     for row in before:
-        db.add(
-            PlayerImage(
-                player_id=player_id,
-                url=row.url,
-                focus_x=row.focus_x,
-                focus_y=row.focus_y,
-                zoom=row.zoom,
-                avatar_url=row.avatar_url,
-            )
-        )
+        copy = row.duplicate()
+        copy.player_id = player_id
+        db.add(copy)
     db.commit()
     db.refresh(player)
     return player.images

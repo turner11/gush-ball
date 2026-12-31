@@ -37,6 +37,20 @@ class Player(Base):
         back_populates="player", cascade="all, delete-orphan", order_by="PlayerVideo.id"
     )
 
+    def duplicate(self) -> "Player":
+        """An unsaved copy for another team: the person's facts, photos and account link. Left out: `source_url`
+        and `birth_date_checked` (scrape bookkeeping), `briefing_seen_clip_ids` (clips are not copied), videos
+        (content) and `deleted_at`."""
+        return Player(
+            name=self.name,
+            name_en=self.name_en,
+            jersey_number=self.jersey_number,
+            birth_date=self.birth_date,
+            is_coach=self.is_coach,
+            user_id=self.user_id,
+            images=[image.duplicate() for image in self.images],
+        )
+
 
 class PlayerImage(Base):
     __tablename__ = "player_images"
@@ -52,6 +66,12 @@ class PlayerImage(Base):
     avatar_url: Mapped[str | None] = mapped_column(String(500), default=None)
 
     player: Mapped["Player"] = relationship(back_populates="images")
+
+    def duplicate(self) -> "PlayerImage":
+        """An unsaved copy with the same file and framing; the caller sets the owner."""
+        return PlayerImage(
+            url=self.url, focus_x=self.focus_x, focus_y=self.focus_y, zoom=self.zoom, avatar_url=self.avatar_url
+        )
 
 
 class PlayerVideo(Base):

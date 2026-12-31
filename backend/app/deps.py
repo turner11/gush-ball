@@ -7,7 +7,7 @@ from sqlalchemy import ColumnElement, Select, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import AdminUser, Club, Game, Membership, Player, Team
+from app.models import AdminUser, Club, Game, League, ManualLeague, Membership, Player, Team
 from app.security import password_fingerprint
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -129,6 +129,26 @@ def check_team_scope(db: Session, admin: AdminUser, team_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed for this team")
 
 
+def check_standings_scope(db: Session, admin: AdminUser, league_name: str) -> None:
+    """Who may write a league's standings rows: a full admin always; a scoped admin only a manual league that one of
+    their teams is attached to. A name that is also a synced `League` is full-admin only, because the nightly sync
+    could write that table; renaming the manual league is the way out. Names compare exactly."""
+    if admin.is_full_admin:
+        return
+    attached = db.scalar(
+        select(Team.id)
+        .join(ManualLeague, ManualLeague.id == Team.manual_league_id)
+        .where(
+            Team.id.in_(admin_team_ids(db, admin)),
+            ManualLeague.name == league_name,
+            ~exists().where(League.name == ManualLeague.name),
+        )
+        .limit(1)
+    )
+    if attached is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Not allowed for league {league_name!r}")
+
+
 def check_admin_grant(db: Session, admin: AdminUser, team: Team, scope: Literal["team", "club"]) -> None:
     """Who may grant or revoke admin on `team`: a full admin always; a club admin only team-scope grants on
     teams of their own club. Never club grants, never outside the club."""
@@ -144,7 +164,7 @@ def can_admin_club(db: Session, user: AdminUser, club: str | None) -> bool:
     return user.is_full_admin or (club is not None and club in admin_clubs(db, user))
 
 
-def check_club_scope(db: Session, admin: AdminUser, club: str) -> None:
+def check_club_scope(db: Session, admin: AdminUser, club: str | None) -> None:
     if not can_admin_club(db, admin, club):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Not allowed for club {club!r}")
 
