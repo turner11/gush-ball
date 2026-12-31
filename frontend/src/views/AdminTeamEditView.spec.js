@@ -190,7 +190,7 @@ describe('AdminTeamEditView', () => {
     expect((await mountView()).find('#league-suggestion').exists()).toBe(false)
   })
 
-  it('PATCHes edited fields and omits the empty ones', async () => {
+  it('PATCHes only the edited fields', async () => {
     let patchBody
     mockFetch({
       'GET /api/teams/1': () => jsonRes(TEAM),
@@ -208,14 +208,77 @@ describe('AdminTeamEditView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
-    expect(patchBody).toMatchObject({
+    expect(patchBody).toEqual({
       name: 'קבוצה ב',
       background: 'hoop-2',
       instagram_url: 'https://www.instagram.com/gushclub',
-      facebook_url: TEAM.facebook_url,
     })
-    expect(patchBody).not.toHaveProperty('ibasketball_league_url')
-    expect(patchBody).not.toHaveProperty('youtube_url')
+  })
+
+  it('clearing optional fields sends null (#765)', async () => {
+    let patchBody
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes(TEAM),
+      'PATCH /api/teams/1': (options) => {
+        patchBody = JSON.parse(options.body)
+        return jsonRes({ ...TEAM, ...patchBody })
+      },
+      ...CONTENT_HANDLERS,
+    })
+    const wrapper = await mountView()
+
+    for (const id of ['facebook_url', 'home_court_address', 'name_en']) await wrapper.find(`#team-${id}`).setValue('')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(patchBody).toEqual({ facebook_url: null, home_court_address: null, name_en: null })
+    for (const id of ['facebook_url', 'home_court_address', 'name_en']) expect(wrapper.find(`#team-${id}`).element.value).toBe('')
+  })
+
+  it('a blank field filled elsewhere is not wiped by later saves (#765)', async () => {
+    const bodies = []
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes({ ...TEAM, home_court_address: null }),
+      'PATCH /api/teams/1': (options) => {
+        bodies.push(JSON.parse(options.body))
+        return jsonRes(TEAM)
+      },
+      ...CONTENT_HANDLERS,
+    })
+    const wrapper = await mountView()
+
+    for (let i = 0; i < 2; i++) {
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+
+    expect(bodies).toHaveLength(2)
+    for (const body of bodies) expect(body).not.toHaveProperty('home_court_address')
+    expect(wrapper.find('#team-home_court_address').element.value).toBe(TEAM.home_court_address)
+  })
+
+  it('text typed while a save is in flight is kept (#765)', async () => {
+    const bodies = []
+    let finish
+    mockFetch({
+      'GET /api/teams/1': () => jsonRes(TEAM),
+      'PATCH /api/teams/1': (options) => {
+        bodies.push(JSON.parse(options.body))
+        return new Promise((resolve) => (finish = () => resolve(jsonRes(TEAM))))
+      },
+      ...CONTENT_HANDLERS,
+    })
+    const wrapper = await mountView()
+
+    await wrapper.find('form').trigger('submit')
+    await wrapper.find('#team-about').setValue('טקסט חדש')
+    finish()
+    await flushPromises()
+
+    expect(wrapper.find('#team-about').element.value).toBe('טקסט חדש')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[1]).toEqual({ about: 'טקסט חדש' })
   })
 
   it('clearing both URLs and choosing a league sends nulls plus the id', async () => {
