@@ -305,13 +305,16 @@ def update_team(team_id: int, payload: TeamUpdate, admin: RequireAnyAdmin, db: D
         updates.pop("background", None)  # column is NOT NULL
     merged = {f: updates.get(f, getattr(team, f)) for f in ("manual_league_id", "ibasketball_team_url", "ibasketball_league_url")}
     _check_league_source(db, merged["manual_league_id"], merged["ibasketball_team_url"], merged["ibasketball_league_url"])
-    if merged["manual_league_id"] is not None:
-        team.league_url_suggestion = None  # a manual-league team cannot take a suggested ibasketball league
     if updates.get("club"):
         get_or_create_club(db, updates["club"])  # teams.club is an FK to clubs.name
     league_url = updates.get("ibasketball_league_url", team.ibasketball_league_url)
-    if league_url != team.ibasketball_league_url:  # changed, not merely re-sent: accepting the suggestion clears it
-        team.league_url_overridden = league_url != team.league_url_suggestion
+    if not merged["ibasketball_team_url"] and not league_url:
+        # An unlinked team (always so with a manual league) has nothing to override or suggest; a later link fills afresh.
+        team.league_url_overridden = False
+        team.league_url_suggestion = None
+    elif league_url != team.ibasketball_league_url:  # changed, not merely re-sent: accepting the suggestion clears it
+        # A cleared URL is an edit too, else the next sync would refill it.
+        team.league_url_overridden = league_url is None or league_url != team.league_url_suggestion
         team.league_url_suggestion = None
     for field, value in updates.items():
         setattr(team, field, value)

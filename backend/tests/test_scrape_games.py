@@ -1356,6 +1356,42 @@ def test_sync_keeps_current_league_url_and_clears_suggestion(db_session: Session
     assert (team.ibasketball_league_url, team.league_url_suggestion) == (NEW_LEAGUE, None)
 
 
+def test_sync_suggests_but_never_refills_a_cleared_league_url(
+    admin_client, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    team = _roll(db_session, monkeypatch, ibasketball_league_url=NEW_LEAGUE)
+
+    admin_client.patch(f"/teams/{team.id}", json={"ibasketball_league_url": None})
+    db_session.expire_all()
+    scrape_games.sync_team_games(db_session, team)
+    db_session.refresh(team)
+
+    assert (team.ibasketball_league_url, team.league_url_suggestion) == (None, NEW_LEAGUE)
+
+
+@pytest.mark.parametrize(
+    "unlink_patches",
+    [
+        [{"ibasketball_league_url": None, "ibasketball_team_url": None}],
+        [{"ibasketball_league_url": None}, {"ibasketball_team_url": None}],
+    ],
+    ids=["one-save", "two-saves"],
+)
+def test_sync_fills_league_url_after_team_is_unlinked_and_relinked(
+    admin_client, db_session: Session, monkeypatch: pytest.MonkeyPatch, unlink_patches: list[dict]
+) -> None:
+    team = _roll(db_session, monkeypatch, league_url_overridden=True)
+    team_url = team.ibasketball_team_url
+
+    for patch in [*unlink_patches, {"ibasketball_team_url": team_url}]:
+        assert admin_client.patch(f"/teams/{team.id}", json=patch).status_code == 200
+    db_session.expire_all()
+    scrape_games.sync_team_games(db_session, team)
+    db_session.refresh(team)
+
+    assert (team.ibasketball_league_url, team.league_url_suggestion) == (NEW_LEAGUE, None)
+
+
 @pytest.mark.parametrize("league_ids", [(), (NEW_LEAGUE_ID, 120130)], ids=["none-filled", "ambiguous"])
 def test_sync_leaves_league_url_when_current_league_is_not_unique(
     db_session: Session, monkeypatch: pytest.MonkeyPatch, league_ids: tuple[int, ...]
